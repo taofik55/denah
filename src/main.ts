@@ -1,0 +1,348 @@
+import './styles.css';
+import { Store, loadSaved } from './model/store';
+import { emptyPlan, OPENING_TYPES, OPENING_TYPE_LIST } from './model/plan';
+import { buildSamplePlan } from './model/sample';
+import { exportJSON, importJSON } from './model/serialize';
+import type { OpeningType } from './model/types';
+import { fromAngle } from './geometry/vec';
+import { Editor2D, Tool } from './ui/editor2d';
+import { View3D } from './ui/view3d';
+import { WalkPanel } from './ui/walkPanel';
+import { Panel, deleteSelection } from './ui/panel';
+import { promptText, toast } from './ui/dialogs';
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+const store = new Store(loadSaved() ?? emptyPlan());
+const editor = new Editor2D($('#view2d'), store);
+const view3d = new View3D($('#view3d'), store);
+const walk = new WalkPanel(store, editor);
+const panel = new Panel($('#panel'), store, editor, walk);
+editor.thickness = store.plan.settings.defaultWallThickness;
+
+// ---------------------------------------------------------------- tampilan 2D / 3D / berdampingan
+
+type ViewMode = '2d' | '3d' | 'both';
+const narrowMq = window.matchMedia('(max-width: 820px)');
+const VIEW_KEY = 'denah3d.view';
+let viewMode: ViewMode = ((): ViewMode => {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    if (v === '2d' || v === '3d' || v === 'both') return v;
+  } catch {
+    /* abaikan */
+  }
+  return narrowMq.matches ? '2d' : 'both';
+})();
+
+function applyView() {
+  let m = viewMode;
+  if (narrowMq.matches && m === 'both') m = '2d';
+  $('#main').dataset.view = m;
+  view3d.setVisible(m !== '2d');
+  document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === m));
+  editor.requestRender();
+}
+document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
+  b.addEventListener('click', () => {
+    viewMode = b.dataset.view as ViewMode;
+    try {
+      localStorage.setItem(VIEW_KEY, viewMode);
+    } catch {
+      /* abaikan */
+    }
+    applyView();
+  }),
+);
+narrowMq.addEventListener('change', applyView);
+
+$('#panelToggle').addEventListener('click', () => {
+  const side = $('#side');
+  side.classList.toggle('collapsed');
+  $('#panelToggle').textContent = side.classList.contains('collapsed') ? 'Panel ▴' : 'Panel ▾';
+});
+
+// ---------------------------------------------------------------- alat & opsi alat
+
+function setTool(t: Tool) {
+  editor.setTool(t);
+  if (t !== 'walk') {
+    editor.walkPreview = null;
+    editor.walkStart = null;
+  }
+  if (narrowMq.matches && t !== 'select') $('#side').classList.remove('collapsed');
+  renderToolOpts();
+  panel.render();
+  syncToolbar();
+}
+
+document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool as Tool)));
+
+function renderToolOpts() {
+  const el = $('#toolopts');
+  shownTool = editor.tool;
+  switch (editor.tool) {
+    case 'select':
+      el.innerHTML = `<span class="hint">Ketuk tembok, ruangan, bukaan, atau titik untuk memilih. Seret titik untuk menggeser. Ketuk angka ukuran untuk mengetik panjang baru. Seret area kosong untuk menggeser denah.</span>`;
+      break;
+    case 'wall':
+      el.innerHTML = `
+        <div class="seg" title="Kunci sudut">
+          ${[90, 45, 0].map((a) => `<button type="button" data-angle="${a}" class="${editor.angleMode === a ? 'on' : ''}">${a ? `${a}°` : 'Bebas'}</button>`).join('')}
+        </div>
+        <label class="mini">Tebal <input type="number" inputmode="decimal" step="any" data-o="thick" value="${editor.thickness}" /></label>
+        <label class="chk"><input type="checkbox" data-o="sep" ${editor.separator ? 'checked' : ''}/> Pemisah ruang</label>
+        <span class="divider"></span>
+        <label class="mini">Panjang <input type="number" inputmode="decimal" step="any" data-o="len" placeholder="cm" /></label>
+        <div class="seg arrows" title="Tambah tembok sepanjang angka ke arah ini">
+          <button type="button" data-arrow="90" aria-label="ke utara">↑</button>
+          <button type="button" data-arrow="0" aria-label="ke timur">→</button>
+          <button type="button" data-arrow="270" aria-label="ke selatan">↓</button>
+          <button type="button" data-arrow="180" aria-label="ke barat">←</button>
+        </div>
+        <button type="button" data-o="finish">Selesai</button>
+        <span class="hint" data-o="hint"></span>`;
+      el.querySelectorAll<HTMLButtonElement>('[data-angle]').forEach((b) =>
+        b.addEventListener('click', () => {
+          editor.angleMode = Number(b.dataset.angle);
+          renderToolOpts();
+        }),
+      );
+      el.querySelector<HTMLInputElement>('[data-o="thick"]')!.addEventListener('change', (e) => {
+        const v = parseFloat((e.target as HTMLInputElement).value);
+        if (v > 0) editor.thickness = v;
+      });
+      el.querySelector<HTMLInputElement>('[data-o="sep"]')!.addEventListener('change', (e) => (editor.separator = (e.target as HTMLInputElement).checked));
+      {
+        const len = el.querySelector<HTMLInputElement>('[data-o="len"]')!;
+        const val = () => parseFloat(len.value.replace(',', '.'));
+        len.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            editor.addSegmentLength(val());
+            len.value = '';
+          }
+        });
+        el.querySelectorAll<HTMLButtonElement>('[data-arrow]').forEach((b) =>
+          b.addEventListener('click', () => {
+            editor.addSegmentLength(val(), fromAngle(Number(b.dataset.arrow)));
+            len.value = '';
+          }),
+        );
+      }
+      el.querySelector('[data-o="finish"]')!.addEventListener('click', () => editor.finishDraw());
+      updateToolOpts();
+      break;
+    case 'opening':
+      el.innerHTML = `
+        <label class="mini">Jenis <select data-o="optype">${OPENING_TYPE_LIST.map((t) => `<option value="${t}" ${t === editor.openingType ? 'selected' : ''}>${OPENING_TYPES[t].label}</option>`).join('')}</select></label>
+        <span class="hint">Ketuk tembok untuk memasang. Atur jarak, lebar, dan ambang di panel. Seret bukaan (alat Pilih) untuk menggeser.</span>`;
+      el.querySelector<HTMLSelectElement>('[data-o="optype"]')!.addEventListener('change', (e) => (editor.openingType = (e.target as HTMLSelectElement).value as OpeningType));
+      break;
+    case 'walk':
+      el.innerHTML = `<span class="hint">Ketuk denah untuk titik awal (sudut dalam ruangan), lalu isi panjang & belok di panel.</span>`;
+      break;
+  }
+}
+
+function updateToolOpts() {
+  const hint = document.querySelector<HTMLElement>('#toolopts [data-o="hint"]');
+  if (!hint) return;
+  if (!editor.draw) hint.textContent = 'Ketuk titik awal. Lalu ketuk titik berikutnya, atau ketik panjang + Enter / tombol arah.';
+  else hint.textContent = `${editor.draw.count} tembok. Ketuk dua kali / Enter kosong / Selesai untuk berhenti, Esc batal.`;
+}
+
+let shownTool: Tool | null = null;
+editor.onStateChange = () => {
+  if (shownTool !== editor.tool) {
+    renderToolOpts();
+    panel.render();
+  }
+  updateToolOpts();
+  syncToolbar();
+};
+
+function syncToolbar() {
+  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === editor.tool));
+  $<HTMLButtonElement>('[data-action="undo"]').disabled = !store.canUndo;
+  $<HTMLButtonElement>('[data-action="redo"]').disabled = !store.canRedo;
+  const total = store.plan.rooms.length;
+  const done = store.plan.rooms.filter((r) => r.measured).length;
+  $('#progress').textContent = total ? `${done}/${total} diukur` : '';
+}
+store.subscribe(() => syncToolbar());
+
+// ---------------------------------------------------------------- menu data
+
+const menu = $('#menu');
+$('[data-action="menu"]').addEventListener('click', (e) => {
+  e.stopPropagation();
+  menu.hidden = !menu.hidden;
+});
+document.addEventListener('click', (e) => {
+  if (!menu.hidden && !(e.target as Element).closest('.menu-wrap')) menu.hidden = true;
+});
+
+function fileName() {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `denah-tanjungsari-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+}
+
+function loadPlan(text: string) {
+  try {
+    const plan = importJSON(text);
+    store.replace(plan);
+    editor.fit();
+    view3d.requestFrame();
+    toast(`Denah dimuat: ${plan.rooms.length} ruangan.`, 'ok');
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error', 6000);
+  }
+}
+
+const actions: Record<string, () => void | Promise<void>> = {
+  undo: () => store.undo(),
+  redo: () => store.redo(),
+  'export-file': () => {
+    const blob = new Blob([exportJSON(store.plan)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('File JSON diunduh.', 'ok');
+  },
+  'export-copy': async () => {
+    const text = exportJSON(store.plan);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('JSON disalin ke clipboard.', 'ok');
+    } catch {
+      await promptText({ title: 'Salin JSON', hint: 'Clipboard tidak bisa diakses. Pilih semua teks lalu salin manual.', value: text, readonly: true });
+    }
+  },
+  'import-file': () => $<HTMLInputElement>('#fileInput').click(),
+  'import-paste': async () => {
+    const text = await promptText({ title: 'Tempel JSON', hint: 'Tempel isi file ekspor (meter) atau data simpanan (cm).', okLabel: 'Impor' });
+    if (text) loadPlan(text);
+  },
+  'load-sample': () => {
+    if (store.plan.nodes.length && !confirm('Ganti denah sekarang dengan denah lama (perkiraan)? Bisa di-undo.')) return;
+    store.replace(buildSamplePlan());
+    editor.fit();
+    view3d.requestFrame();
+    toast('Denah lama (perkiraan) dimuat. Ganti dengan hasil ukur satu per satu.', 'ok', 5000);
+  },
+  fit: () => editor.fit(),
+  'new-plan': () => {
+    if (!confirm('Mulai denah kosong? Denah sekarang bisa dikembalikan dengan Undo.')) return;
+    store.replace(emptyPlan());
+    editor.fit();
+  },
+  help: async () => {
+    await promptText({
+      title: 'Petunjuk singkat',
+      readonly: true,
+      value: [
+        'ALAT',
+        '• Pilih (V): ketuk untuk memilih, seret titik untuk menggeser, ketuk angka ukuran untuk mengubah panjang.',
+        '• Tembok (T): ketuk titik ke titik. Ketik panjang (cm) + Enter, atau isi Panjang lalu tombol arah. Ketuk dua kali / Selesai untuk berhenti.',
+        '• Bukaan (B): pilih jenis, lalu ketuk tembok.',
+        '• Ukur keliling (U): ketuk sudut awal, isi panjang + belok berurutan, cek selisih & diagonal, lalu Buat ruangan.',
+        '',
+        'KEYBOARD',
+        '• Ctrl+Z / Ctrl+Y: undo / redo · Delete: hapus pilihan · Esc: selesai/batal',
+        '• Spasi + seret atau tombol tengah mouse: geser denah · roda mouse: zoom',
+        '• 3D mode Jalan: WASD / panah, Shift = cepat, Q/E = putar, seret = lihat sekeliling',
+        '',
+        'KOORDINAT',
+        '• x = barat→timur (depan→belakang), y = selatan→utara, z = tinggi. Satuan input cm, ekspor meter.',
+        '',
+        'Data tersimpan otomatis di browser ini. Ekspor JSON secara berkala sebagai cadangan.',
+      ].join('\n'),
+    });
+  },
+};
+
+document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((b) => {
+  const act = b.dataset.action!;
+  if (act === 'menu') return;
+  b.addEventListener('click', () => {
+    menu.hidden = true;
+    void actions[act]?.();
+  });
+});
+
+$<HTMLInputElement>('#fileInput').addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  const f = input.files?.[0];
+  if (f) loadPlan(await f.text());
+  input.value = '';
+});
+
+// ---------------------------------------------------------------- keyboard
+
+const isTyping = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+};
+
+window.addEventListener('keydown', (e) => {
+  if (document.querySelector('.modal')) return;
+  if (isTyping(e.target)) return;
+  if (e.key === ' ') {
+    editor.spaceDown = true;
+    e.preventDefault();
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) store.redo();
+    else store.undo();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === 'y') {
+    e.preventDefault();
+    store.redo();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (editor.handleKey(e)) {
+    e.preventDefault();
+    return;
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    deleteSelection(store);
+    return;
+  }
+  if (e.key === 'Escape') {
+    if (editor.tool !== 'select') setTool('select');
+    else store.select(null);
+    return;
+  }
+  const walking3d = view3d.camMode === 'walk' && $('#main').dataset.view !== '2d';
+  if (walking3d) return;
+  const map: Record<string, Tool> = { v: 'select', t: 'wall', b: 'opening', u: 'walk' };
+  if (map[k]) setTool(map[k]);
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === ' ') editor.spaceDown = false;
+});
+
+window.addEventListener('beforeunload', () => store.saveNow());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') store.saveNow();
+});
+
+// ---------------------------------------------------------------- mulai
+
+applyView();
+setTool('select');
+if (!store.plan.nodes.length) {
+  toast('Denah kosong. Mulai gambar tembok, pakai Ukur keliling, atau buka menu Data → Muat denah lama.', 'info', 7000);
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#2f6fde" />
+    <meta name="description" content="Denah 2D/3D rumah Tanjungsari: catat ukuran asli, cek konsistensi, ekspor ke Blender." />
+    <title>Denah Rumah Tanjungsari</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6fde'/%3E%3Cpath d='M7 25V12l9-6 9 6v13h-7v-7h-4v7z' fill='white'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <div class="seg tools" role="group" aria-label="Alat">
+          <button type="button" data-tool="select" title="Pilih & geser (V)">Pilih</button>
+          <button type="button" data-tool="wall" title="Gambar tembok (T)">Tembok</button>
+          <button type="button" data-tool="opening" title="Pasang pintu/jendela (B)">Bukaan</button>
+          <button type="button" data-tool="walk" title="Ukur jalan keliling (U)">Ukur keliling</button>
+        </div>
+        <div class="seg" role="group" aria-label="Riwayat">
+          <button type="button" data-action="undo" title="Urungkan (Ctrl+Z)" aria-label="Urungkan">↶</button>
+          <button type="button" data-action="redo" title="Ulangi (Ctrl+Y)" aria-label="Ulangi">↷</button>
+        </div>
+        <div class="seg views" role="group" aria-label="Tampilan">
+          <button type="button" data-view="2d">2D</button>
+          <button type="button" data-view="3d">3D</button>
+          <button type="button" data-view="both" class="wide-only">Berdampingan</button>
+        </div>
+        <span class="progress" id="progress" title="Ruangan yang sudah diukur"></span>
+        <div class="menu-wrap">
+          <button type="button" data-action="menu" aria-haspopup="true">☰ Data</button>
+          <div class="menu" id="menu" hidden>
+            <button type="button" data-action="export-file">Ekspor JSON (unduh)</button>
+            <button type="button" data-action="export-copy">Salin JSON ke clipboard</button>
+            <button type="button" data-action="import-file">Impor file JSON…</button>
+            <button type="button" data-action="import-paste">Tempel JSON…</button>
+            <hr />
+            <button type="button" data-action="load-sample">Muat denah lama (perkiraan)</button>
+            <button type="button" data-action="fit">Paskan tampilan denah</button>
+            <button type="button" data-action="new-plan">Denah baru (kosong)</button>
+            <hr />
+            <button type="button" data-action="help">Petunjuk singkat</button>
+          </div>
+        </div>
+        <input type="file" id="fileInput" accept=".json,application/json" hidden />
+      </header>
+      <div class="toolopts" id="toolopts"></div>
+      <main id="main" data-view="both">
+        <section class="view" id="view2d"></section>
+        <section class="view" id="view3d"></section>
+        <aside id="side">
+          <button type="button" id="panelToggle" class="narrow-only">Panel ▾</button>
+          <div id="panel"></div>
+        </aside>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,1713 @@
+{
+  "schemaVersion": 1,
+  "unit": "m",
+  "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Garis depan kavling: x = y / 7.5",
+  "meta": {
+    "name": "Rumah Tanjungsari",
+    "created": "2026-12-17T04:54:31.298Z",
+    "updated": "2026-12-17T04:54:31.298Z",
+    "notes": "Denah lama (perkiraan) dari catatan awal. Tinggi lantai ke bawah dak ±320 cm, dak ±12 cm. Keramik lantai 40×40 cm (berguna untuk cek ukuran)."
+  },
+  "settings": {
+    "defaultCeilingHeight": 3.2,
+    "slabThickness": 0.12,
+    "defaultWallThickness": 0.1
+  },
+  "lot": {
+    "polygon": [
+      [
+        0,
+        0
+      ],
+      [
+        12.9,
+        0
+      ],
+      [
+        12.9,
+        7.68
+      ],
+      [
+        1.024,
+        7.68
+      ]
+    ]
+  },
+  "nodes": [
+    {
+      "id": "n_iqvje501",
+      "x": 0.0067,
+      "y": 0.05
+    },
+    {
+      "id": "n_6d44ri02",
+      "x": 12.84,
+      "y": 0.05
+    },
+    {
+      "id": "n_s1yusr04",
+      "x": 1.0173,
+      "y": 7.63
+    },
+    {
+      "id": "n_wbhn9005",
+      "x": 12.84,
+      "y": 7.63
+    },
+    {
+      "id": "n_iqnhfz08",
+      "x": 0.412,
+      "y": 3.09
+    },
+    {
+      "id": "n_l1c0t00b",
+      "x": 1.55,
+      "y": 3.09
+    },
+    {
+      "id": "n_rf2ncj0d",
+      "x": 4.57,
+      "y": 3.09
+    },
+    {
+      "id": "n_brggdn0f",
+      "x": 1.55,
+      "y": 0.05
+    },
+    {
+      "id": "n_qymbqo0h",
+      "x": 4.57,
+      "y": 0.05
+    },
+    {
+      "id": "n_o6g5ed0i",
+      "x": 4.57,
+      "y": 3.88
+    },
+    {
+      "id": "n_i3feft0k",
+      "x": 4.57,
+      "y": 7.63
+    },
+    {
+      "id": "n_4g8us90m",
+      "x": 12.84,
+      "y": 3.88
+    },
+    {
+      "id": "n_9l01qc0o",
+      "x": 9.74,
+      "y": 0.05
+    },
+    {
+      "id": "n_sd3gk90p",
+      "x": 9.74,
+      "y": 3.88
+    },
+    {
+      "id": "n_vkzccd0r",
+      "x": 5.55,
+      "y": 3.88
+    },
+    {
+      "id": "n_lpqs8v0s",
+      "x": 5.55,
+      "y": 7.63
+    },
+    {
+      "id": "n_hm97oq0u",
+      "x": 8.12,
+      "y": 3.88
+    },
+    {
+      "id": "n_fde44h0v",
+      "x": 8.12,
+      "y": 7.63
+    },
+    {
+      "id": "n_d529ki0x",
+      "x": 11.22,
+      "y": 3.88
+    },
+    {
+      "id": "n_vdmqkw0y",
+      "x": 11.22,
+      "y": 7.63
+    },
+    {
+      "id": "n_ggardz10",
+      "x": 8.12,
+      "y": 6.61
+    },
+    {
+      "id": "n_wqzw7y11",
+      "x": 11.22,
+      "y": 6.61
+    },
+    {
+      "id": "n_jceckm13",
+      "x": 11.22,
+      "y": 5.75
+    },
+    {
+      "id": "n_kck1gw14",
+      "x": 12.84,
+      "y": 5.75
+    }
+  ],
+  "walls": [
+    {
+      "id": "w_kzzc3503",
+      "nodeA": "n_iqvje501",
+      "nodeB": "n_brggdn0f",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.5433,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.5933,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_ycuppl06",
+      "nodeA": "n_s1yusr04",
+      "nodeB": "n_i3feft0k",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.5527,
+        "extA": 0,
+        "extB": 0,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            0,
+            3.5527,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_3ykclo07",
+      "nodeA": "n_6d44ri02",
+      "nodeB": "n_4g8us90m",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.83,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            1.61,
+            2.21,
+            0,
+            1.5
+          ],
+          [
+            1.61,
+            2.21,
+            2.1,
+            3.2
+          ],
+          [
+            -0.05,
+            1.61,
+            0,
+            3.2
+          ],
+          [
+            2.21,
+            3.88,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_mtqg7609",
+      "nodeA": "n_iqvje501",
+      "nodeB": "n_iqnhfz08",
+      "thickness": 0.1,
+      "height": 1,
+      "kind": "wall",
+      "notes": "Benteng batu kali + roster putih di atasnya (tinggi perkiraan).",
+      "derived": {
+        "length": 3.0669,
+        "extA": 0.05,
+        "extB": 0,
+        "base": 0,
+        "height": 1,
+        "pieces": [
+          [
+            -0.05,
+            3.0669,
+            0,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_rpjhwt0a",
+      "nodeA": "n_iqnhfz08",
+      "nodeB": "n_s1yusr04",
+      "thickness": 0,
+      "height": null,
+      "kind": "separator",
+      "notes": "Muka carport terbuka.",
+      "derived": {
+        "length": 4.5802,
+        "extA": 0,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            0,
+            4.6302,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_rldtkn0c",
+      "nodeA": "n_iqnhfz08",
+      "nodeB": "n_l1c0t00b",
+      "thickness": 0,
+      "height": null,
+      "kind": "separator",
+      "notes": "Batas teras–carport (terbuka).",
+      "derived": {
+        "length": 1.138,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.188,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_kf3o8k0e",
+      "nodeA": "n_l1c0t00b",
+      "nodeB": "n_rf2ncj0d",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.02,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.07,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_5fey0s0g",
+      "nodeA": "n_brggdn0f",
+      "nodeB": "n_l1c0t00b",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.04,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.09,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_202prw0j",
+      "nodeA": "n_qymbqo0h",
+      "nodeB": "n_rf2ncj0d",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.04,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.09,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_4ojtb80l",
+      "nodeA": "n_o6g5ed0i",
+      "nodeB": "n_i3feft0k",
+      "thickness": 0,
+      "height": null,
+      "kind": "separator",
+      "notes": "Batas carport–patio (terbuka).",
+      "derived": {
+        "length": 3.75,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.8,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_ftozlk0n",
+      "nodeA": "n_o6g5ed0i",
+      "nodeB": "n_vkzccd0r",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 0.98,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.03,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_rl5a620q",
+      "nodeA": "n_9l01qc0o",
+      "nodeB": "n_sd3gk90p",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.83,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.88,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_0m6uc10t",
+      "nodeA": "n_vkzccd0r",
+      "nodeB": "n_lpqs8v0s",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.75,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.8,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_c6xwva0w",
+      "nodeA": "n_hm97oq0u",
+      "nodeB": "n_ggardz10",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.73,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            2.78,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_mmsu8t0z",
+      "nodeA": "n_d529ki0x",
+      "nodeB": "n_jceckm13",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.87,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.92,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_9iukiz12",
+      "nodeA": "n_ggardz10",
+      "nodeB": "n_wqzw7y11",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.1,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.15,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_wtf8i915",
+      "nodeA": "n_jceckm13",
+      "nodeB": "n_kck1gw14",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.62,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.67,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_1af1ql16",
+      "nodeA": "n_rf2ncj0d",
+      "nodeB": "n_o6g5ed0i",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 0.79,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            0.84,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_1dtkeo17",
+      "nodeA": "n_brggdn0f",
+      "nodeB": "n_qymbqo0h",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.02,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.07,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_0s6s0a18",
+      "nodeA": "n_qymbqo0h",
+      "nodeB": "n_9l01qc0o",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 5.17,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            5.22,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_lo0hvv19",
+      "nodeA": "n_i3feft0k",
+      "nodeB": "n_lpqs8v0s",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 0.98,
+        "extA": 0,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            0,
+            1.03,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_kjcyjy1a",
+      "nodeA": "n_4g8us90m",
+      "nodeB": "n_kck1gw14",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.87,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.92,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_9ggi471b",
+      "nodeA": "n_9l01qc0o",
+      "nodeB": "n_6d44ri02",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.1,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.15,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_8wlumj1c",
+      "nodeA": "n_sd3gk90p",
+      "nodeB": "n_d529ki0x",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.48,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.53,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_q8tkfd1d",
+      "nodeA": "n_vkzccd0r",
+      "nodeB": "n_hm97oq0u",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.57,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            2.62,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_x6k9eu1e",
+      "nodeA": "n_lpqs8v0s",
+      "nodeB": "n_fde44h0v",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.57,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            2.62,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_g6oexz1f",
+      "nodeA": "n_hm97oq0u",
+      "nodeB": "n_sd3gk90p",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.62,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.67,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_dp4e061g",
+      "nodeA": "n_fde44h0v",
+      "nodeB": "n_vdmqkw0y",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 3.1,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            3.15,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_tl1dcg1h",
+      "nodeA": "n_d529ki0x",
+      "nodeB": "n_4g8us90m",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.62,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.67,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_zf5v751i",
+      "nodeA": "n_vdmqkw0y",
+      "nodeB": "n_wbhn9005",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.62,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.67,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_y1xnu61j",
+      "nodeA": "n_ggardz10",
+      "nodeB": "n_fde44h0v",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.02,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.07,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_5m6gtk1k",
+      "nodeA": "n_wqzw7y11",
+      "nodeB": "n_vdmqkw0y",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.02,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.07,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_hng8dy1l",
+      "nodeA": "n_jceckm13",
+      "nodeB": "n_wqzw7y11",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 0.86,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            0.91,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_1hfbk11m",
+      "nodeA": "n_kck1gw14",
+      "nodeB": "n_wbhn9005",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 1.88,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            -0.05,
+            1.93,
+            0,
+            3.2
+          ]
+        ]
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r_msi2im1n",
+      "name": "Teras depan",
+      "type": "luar",
+      "nodeIds": [
+        "n_iqvje501",
+        "n_brggdn0f",
+        "n_l1c0t00b",
+        "n_iqnhfz08"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "Ada roster putih di atas benteng batu kali, tanpa pintu pagar.",
+      "polygon": [
+        [
+          0.0638,
+          0.1
+        ],
+        [
+          1.5,
+          0.1
+        ],
+        [
+          1.5,
+          3.09
+        ],
+        [
+          0.4624,
+          3.09
+        ]
+      ],
+      "area": 3.7,
+      "derived": {
+        "centerPolygon": [
+          [
+            0.0067,
+            0.05
+          ],
+          [
+            1.55,
+            0.05
+          ],
+          [
+            1.55,
+            3.09
+          ],
+          [
+            0.412,
+            3.09
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_l7oa4s1o",
+      "name": "Room 2 (kamar depan)",
+      "type": "kamar",
+      "nodeIds": [
+        "n_brggdn0f",
+        "n_qymbqo0h",
+        "n_rf2ncj0d",
+        "n_l1c0t00b"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "Sudah diukur meteran: 285 (U/S) × 270 (B/T) — belum dimasukkan, posisi di sini masih perkiraan. Ada penopang permanen di tembok selatan, tebal ±10 cm di atas dan ±12 cm di bawah.",
+      "polygon": [
+        [
+          1.6,
+          0.1
+        ],
+        [
+          4.52,
+          0.1
+        ],
+        [
+          4.52,
+          3.04
+        ],
+        [
+          1.6,
+          3.04
+        ]
+      ],
+      "area": 8.58,
+      "derived": {
+        "centerPolygon": [
+          [
+            1.55,
+            0.05
+          ],
+          [
+            4.57,
+            0.05
+          ],
+          [
+            4.57,
+            3.09
+          ],
+          [
+            1.55,
+            3.09
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_yysyl81p",
+      "name": "Carport",
+      "type": "luar",
+      "nodeIds": [
+        "n_s1yusr04",
+        "n_iqnhfz08",
+        "n_l1c0t00b",
+        "n_rf2ncj0d",
+        "n_o6g5ed0i",
+        "n_i3feft0k"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "",
+      "polygon": [
+        [
+          1.0106,
+          7.58
+        ],
+        [
+          0.412,
+          3.09
+        ],
+        [
+          1.55,
+          3.14
+        ],
+        [
+          4.52,
+          3.14
+        ],
+        [
+          4.57,
+          3.88
+        ],
+        [
+          4.57,
+          7.58
+        ]
+      ],
+      "area": 17.13,
+      "derived": {
+        "centerPolygon": [
+          [
+            1.0173,
+            7.63
+          ],
+          [
+            0.412,
+            3.09
+          ],
+          [
+            1.55,
+            3.09
+          ],
+          [
+            4.57,
+            3.09
+          ],
+          [
+            4.57,
+            3.88
+          ],
+          [
+            4.57,
+            7.63
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_mqc4y51q",
+      "name": "Patio (samping carport)",
+      "type": "luar",
+      "nodeIds": [
+        "n_i3feft0k",
+        "n_o6g5ed0i",
+        "n_vkzccd0r",
+        "n_lpqs8v0s"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "",
+      "polygon": [
+        [
+          4.57,
+          7.58
+        ],
+        [
+          4.57,
+          3.93
+        ],
+        [
+          5.5,
+          3.93
+        ],
+        [
+          5.5,
+          7.58
+        ]
+      ],
+      "area": 3.39,
+      "derived": {
+        "centerPolygon": [
+          [
+            4.57,
+            7.63
+          ],
+          [
+            4.57,
+            3.88
+          ],
+          [
+            5.55,
+            3.88
+          ],
+          [
+            5.55,
+            7.63
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_11u3za1r",
+      "name": "Room 7 (kamar utama)",
+      "type": "kamar",
+      "nodeIds": [
+        "n_6d44ri02",
+        "n_4g8us90m",
+        "n_d529ki0x",
+        "n_sd3gk90p",
+        "n_9l01qc0o"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "Glass block di tembok belakang.",
+      "polygon": [
+        [
+          12.79,
+          0.1
+        ],
+        [
+          12.79,
+          3.83
+        ],
+        [
+          11.22,
+          3.83
+        ],
+        [
+          9.79,
+          3.83
+        ],
+        [
+          9.79,
+          0.1
+        ]
+      ],
+      "area": 11.19,
+      "derived": {
+        "centerPolygon": [
+          [
+            12.84,
+            0.05
+          ],
+          [
+            12.84,
+            3.88
+          ],
+          [
+            11.22,
+            3.88
+          ],
+          [
+            9.74,
+            3.88
+          ],
+          [
+            9.74,
+            0.05
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_9leovb1s",
+      "name": "KM/WC selatan",
+      "type": "km_wc",
+      "nodeIds": [
+        "n_4g8us90m",
+        "n_kck1gw14",
+        "n_jceckm13",
+        "n_d529ki0x"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "",
+      "polygon": [
+        [
+          12.79,
+          3.93
+        ],
+        [
+          12.79,
+          5.7
+        ],
+        [
+          11.27,
+          5.7
+        ],
+        [
+          11.27,
+          3.93
+        ]
+      ],
+      "area": 2.69,
+      "derived": {
+        "centerPolygon": [
+          [
+            12.84,
+            3.88
+          ],
+          [
+            12.84,
+            5.75
+          ],
+          [
+            11.22,
+            5.75
+          ],
+          [
+            11.22,
+            3.88
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_6jiu5n1t",
+      "name": "Ruang tengah",
+      "type": "ruang_bersama",
+      "nodeIds": [
+        "n_rf2ncj0d",
+        "n_qymbqo0h",
+        "n_9l01qc0o",
+        "n_sd3gk90p",
+        "n_hm97oq0u",
+        "n_vkzccd0r",
+        "n_o6g5ed0i"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "Tangga lurus di sepanjang tembok selatan, 18 anak tangga, injakan ±28 cm.",
+      "polygon": [
+        [
+          4.62,
+          3.09
+        ],
+        [
+          4.62,
+          0.1
+        ],
+        [
+          9.69,
+          0.1
+        ],
+        [
+          9.69,
+          3.83
+        ],
+        [
+          8.12,
+          3.83
+        ],
+        [
+          5.55,
+          3.83
+        ],
+        [
+          4.62,
+          3.83
+        ]
+      ],
+      "area": 18.91,
+      "derived": {
+        "centerPolygon": [
+          [
+            4.57,
+            3.09
+          ],
+          [
+            4.57,
+            0.05
+          ],
+          [
+            9.74,
+            0.05
+          ],
+          [
+            9.74,
+            3.88
+          ],
+          [
+            8.12,
+            3.88
+          ],
+          [
+            5.55,
+            3.88
+          ],
+          [
+            4.57,
+            3.88
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_efmdye1u",
+      "name": "Room 4",
+      "type": "kamar",
+      "nodeIds": [
+        "n_vkzccd0r",
+        "n_hm97oq0u",
+        "n_ggardz10",
+        "n_fde44h0v",
+        "n_lpqs8v0s"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "",
+      "polygon": [
+        [
+          5.6,
+          3.93
+        ],
+        [
+          8.07,
+          3.93
+        ],
+        [
+          8.07,
+          6.61
+        ],
+        [
+          8.07,
+          7.58
+        ],
+        [
+          5.6,
+          7.58
+        ]
+      ],
+      "area": 9.02,
+      "derived": {
+        "centerPolygon": [
+          [
+            5.55,
+            3.88
+          ],
+          [
+            8.12,
+            3.88
+          ],
+          [
+            8.12,
+            6.61
+          ],
+          [
+            8.12,
+            7.63
+          ],
+          [
+            5.55,
+            7.63
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_bfszkf1v",
+      "name": "Dapur",
+      "type": "dapur_servis",
+      "nodeIds": [
+        "n_sd3gk90p",
+        "n_d529ki0x",
+        "n_jceckm13",
+        "n_wqzw7y11",
+        "n_ggardz10",
+        "n_hm97oq0u"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "",
+      "polygon": [
+        [
+          9.74,
+          3.93
+        ],
+        [
+          11.17,
+          3.93
+        ],
+        [
+          11.17,
+          5.75
+        ],
+        [
+          11.17,
+          6.56
+        ],
+        [
+          8.17,
+          6.56
+        ],
+        [
+          8.17,
+          3.93
+        ]
+      ],
+      "area": 7.89,
+      "derived": {
+        "centerPolygon": [
+          [
+            9.74,
+            3.88
+          ],
+          [
+            11.22,
+            3.88
+          ],
+          [
+            11.22,
+            5.75
+          ],
+          [
+            11.22,
+            6.61
+          ],
+          [
+            8.12,
+            6.61
+          ],
+          [
+            8.12,
+            3.88
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_kqlyo31w",
+      "name": "Room 9 (sumur cahaya, jemuran)",
+      "type": "sumur_cahaya",
+      "nodeIds": [
+        "n_ggardz10",
+        "n_wqzw7y11",
+        "n_vdmqkw0y",
+        "n_fde44h0v"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "Terbuka ke atas, kanopi bening.",
+      "polygon": [
+        [
+          8.17,
+          6.66
+        ],
+        [
+          11.17,
+          6.66
+        ],
+        [
+          11.17,
+          7.58
+        ],
+        [
+          8.17,
+          7.58
+        ]
+      ],
+      "area": 2.76,
+      "derived": {
+        "centerPolygon": [
+          [
+            8.12,
+            6.61
+          ],
+          [
+            11.22,
+            6.61
+          ],
+          [
+            11.22,
+            7.63
+          ],
+          [
+            8.12,
+            7.63
+          ]
+        ]
+      }
+    },
+    {
+      "id": "r_06r6mk1x",
+      "name": "KM/WC utara",
+      "type": "km_wc",
+      "nodeIds": [
+        "n_jceckm13",
+        "n_kck1gw14",
+        "n_wbhn9005",
+        "n_vdmqkw0y",
+        "n_wqzw7y11"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": false,
+      "measuredDiagonals": null,
+      "notes": "Toren di atasnya.",
+      "polygon": [
+        [
+          11.27,
+          5.8
+        ],
+        [
+          12.79,
+          5.8
+        ],
+        [
+          12.79,
+          7.58
+        ],
+        [
+          11.27,
+          7.58
+        ],
+        [
+          11.27,
+          6.61
+        ]
+      ],
+      "area": 2.71,
+      "derived": {
+        "centerPolygon": [
+          [
+            11.22,
+            5.75
+          ],
+          [
+            12.84,
+            5.75
+          ],
+          [
+            12.84,
+            7.63
+          ],
+          [
+            11.22,
+            7.63
+          ],
+          [
+            11.22,
+            6.61
+          ]
+        ]
+      }
+    }
+  ],
+  "openings": [
+    {
+      "id": "o_nc3dfk1y",
+      "wallId": "w_3ykclo07",
+      "type": "glass_block",
+      "offsetFrom": "A",
+      "offset": 1.56,
+      "width": 0.6,
+      "sill": 1.5,
+      "head": 2.1,
+      "leaves": 0,
+      "swing": {
+        "side": "left",
+        "hinge": "A"
+      },
+      "notes": "Glass block (ukuran perkiraan).",
+      "derived": {
+        "startFromA": 1.61,
+        "endFromA": 2.21
+      }
+    }
+  ]
+}

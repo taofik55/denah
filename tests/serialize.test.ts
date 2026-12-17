@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { buildSamplePlan } from '../src/model/sample';
+import { exportJSON, exportPlan, importJSON, migrate } from '../src/model/serialize';
+import { roomNetArea } from '../src/geometry/rooms';
+import { validateOpening } from '../src/geometry/openings';
+import { addRoomFromInnerPolygon } from '../src/geometry/edit';
+import { placeOpeningAt } from '../src/geometry/openings';
+import { emptyPlan } from '../src/model/plan';
+
+describe('denah lama (perkiraan)', () => {
+  const plan = buildSamplePlan();
+
+  it('membentuk 11 ruangan bernama', () => {
+    expect(plan.rooms).toHaveLength(11);
+    expect(plan.rooms.every((r) => !r.name.startsWith('Ruang ') || r.name === 'Ruang tengah')).toBe(true);
+  });
+
+  it('Room 2 sesuai tabel (2,92 × 2,94 m)', () => {
+    const r2 = plan.rooms.find((r) => r.name.startsWith('Room 2'))!;
+    expect(roomNetArea(plan, r2)).toBeCloseTo(292 * 294, 0);
+  });
+
+  it('glass block di Room 7 valid', () => {
+    expect(plan.openings).toHaveLength(1);
+    expect(validateOpening(plan, plan.openings[0])).toBeNull();
+  });
+});
+
+describe('ekspor → impor', () => {
+  it('menghasilkan denah yang identik (data contoh)', () => {
+    const plan = buildSamplePlan();
+    const back = importJSON(exportJSON(plan));
+    expect(back).toEqual(plan);
+  });
+
+  it('identik untuk ruangan hasil ukur + bukaan', () => {
+    const plan = emptyPlan();
+    addRoomFromInnerPolygon(
+      plan,
+      [
+        { x: 160, y: 10 },
+        { x: 430, y: 10 },
+        { x: 430, y: 295 },
+        { x: 160, y: 295 },
+      ],
+      10,
+      { name: 'Room 2', measured: true, measuredDiagonals: [392.6, 392.5] },
+    );
+    const w = plan.walls[0];
+    placeOpeningAt(plan, w.id, { x: 300, y: 0 }, 'jendela');
+    const back = importJSON(exportJSON(plan));
+    expect(back).toEqual(plan);
+  });
+
+  it('ekspor dalam meter dengan field turunan', () => {
+    const plan = buildSamplePlan();
+    const e = exportPlan(plan) as any;
+    expect(e.unit).toBe('m');
+    const r2 = e.rooms.find((r: any) => r.name.startsWith('Room 2'));
+    expect(r2.area).toBeCloseTo(2.92 * 2.94, 2);
+    expect(r2.polygon[0][0]).toBeGreaterThan(1);
+    expect(r2.polygon[0][0]).toBeLessThan(5);
+    expect(e.walls[0].derived.pieces.length).toBeGreaterThan(0);
+  });
+
+  it('migrasi data versi lama (tanpa schemaVersion)', () => {
+    const old = {
+      unit: 'cm',
+      nodes: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'b', x: 300, y: 0 },
+        { id: 'c', x: 300, y: 200 },
+        { id: 'd', x: 0, y: 200 },
+      ],
+      walls: [
+        { id: 'w1', nodeA: 'a', nodeB: 'b', thickness: 10 },
+        { id: 'w2', nodeA: 'b', nodeB: 'c', thickness: 10 },
+        { id: 'w3', nodeA: 'c', nodeB: 'd', thickness: 10 },
+        { id: 'w4', nodeA: 'd', nodeB: 'a', thickness: 10 },
+      ],
+      openings: [{ id: 'o1', wallId: 'w1', type: 'pintu', offset: 20, width: 80, sill: 0, head: 210, leaves: 1, swing: 'in' }],
+    };
+    const plan = migrate(old);
+    expect(plan.schemaVersion).toBe(1);
+    expect(plan.walls.every((w) => w.kind === 'wall')).toBe(true);
+    expect(plan.openings[0].swing).toEqual({ side: 'left', hinge: 'A' });
+    expect(plan.rooms).toHaveLength(1);
+  });
+
+  it('menolak versi skema yang lebih baru', () => {
+    expect(() => migrate({ schemaVersion: 99 })).toThrow(/versi 99/);
+  });
+});

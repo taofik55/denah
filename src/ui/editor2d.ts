@@ -1,0 +1,800 @@
+// Editor denah 2D (SVG): gambar tembok, pilih/seret, pasang bukaan, garis ukuran, zoom/pan/pinch.
+import type { OpeningType, Plan } from '../model/types';
+import type { Store } from '../model/store';
+import { fmtArea, fmtCm, OPENING_TYPES } from '../model/plan';
+import { V, add, dist, dot, left, lerp, norm, roundV, scale, sub } from '../geometry/vec';
+import { centroid, offsetPolygon, polygonArea } from '../geometry/polygon';
+import { roomEdges, roomInnerPolygon, roomCenterPolygon, edgeWallMap, edgeKey } from '../geometry/rooms';
+import { WallLayout, placeOpeningAt, wallLayout, updateOpening } from '../geometry/openings';
+import {
+  addWallBetween,
+  endCompass,
+  getOpening,
+  getWall,
+  moveNode,
+  openingStartFromA,
+  setOpeningStartFromA,
+  wallEnds,
+  wallLength,
+  weld,
+} from '../geometry/walls';
+import { innerEdgeLength } from '../geometry/rooms';
+import { setWallLength } from '../geometry/edit';
+import { SnapResult, snapAngleDir, snapPoint } from '../geometry/snap';
+import { esc, promptNumber, toast } from './dialogs';
+
+export type Tool = 'select' | 'wall' | 'opening' | 'walk';
+
+type Gesture =
+  | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; panned: boolean }
+  | { type: 'pinch'; d0: number; s0: number; world: V }
+  | { type: 'node'; id: string; sx: number; sy: number; moved: boolean }
+  | { type: 'opening'; id: string; sx: number; sy: number; grab: number; moved: boolean };
+
+const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+export class Editor2D {
+  readonly svg: SVGSVGElement;
+  private status: HTMLElement;
+  s = 0.5;
+  ox = 40;
+  oy = 400;
+  tool: Tool = 'select';
+  angleMode = 90;
+  thickness = 10;
+  separator = false;
+  openingType: OpeningType = 'pintu';
+  lengthBuffer = '';
+  draw: { last: V; start: V; count: number } | null = null;
+  cursor: V | null = null;
+  snapped: SnapResult | null = null;
+  walkPreview: V[] | null = null;
+  walkStart: V | null = null;
+  onWalkPick: ((p: V) => void) | null = null;
+  onStateChange: (() => void) | null = null;
+  spaceDown = false;
+  private pointers = new Map<number, V>();
+  private gesture: Gesture | null = null;
+  private down: { x: number; y: number; kind: string; id: string; wall: string; room: string } | null = null;
+  private raf = 0;
+  private fitted = false;
+
+  constructor(root: HTMLElement, private store: Store) {
+    root.innerHTML = `
+      <svg class="plan2d" xmlns="http://www.w3.org/2000/svg" aria-label="Denah 2D"></svg>
+      <div class="compass" aria-hidden="true">
+        <svg viewBox="-30 -30 60 60" width="56" height="56">
+          <circle r="27" class="c-bg"/>
+          <path d="M0,-22 L6,0 L0,-4 L-6,0 Z" class="c-n"/>
+          <path d="M0,22 L6,0 L0,4 L-6,0 Z" class="c-s"/>
+          <text y="-12" class="c-t">U</text><text y="20" class="c-t">S</text>
+          <text x="-17" y="4" class="c-t">B</text><text x="17" y="4" class="c-t">T</text>
+        </svg>
+      </div>
+      <button type="button" class="fit2d" title="Paskan tampilan" aria-label="Paskan tampilan">⤢</button>
+      <div class="status2d"></div>`;
+    this.svg = root.querySelector('svg.plan2d')!;
+    root.querySelector('.fit2d')!.addEventListener('click', () => this.fit());
+    this.status = root.querySelector('.status2d')!;
+    store.subscribe(() => this.requestRender());
+    let lastW = 0;
+    let lastH = 0;
+    new ResizeObserver(() => {
+      const W = this.svg.clientWidth;
+      const H = this.svg.clientHeight;
+      if (!W || !H) return;
+      if (!this.fitted) {
+        this.fit();
+        this.fitted = true;
+      } else if (lastW && lastH) {
+        // Pertahankan titik tengah denah saat ukuran panel berubah.
+        this.ox += (W - lastW) / 2;
+        this.oy += (H - lastH) / 2;
+      }
+      lastW = W;
+      lastH = H;
+      this.requestRender();
+    }).observe(root);
+    this.svg.addEventListener('pointerdown', (e) => this.onDown(e));
+    this.svg.addEventListener('pointermove', (e) => this.onMove(e));
+    this.svg.addEventListener('pointerup', (e) => this.onUp(e));
+    this.svg.addEventListener('pointercancel', (e) => this.onUp(e, true));
+    this.svg.addEventListener('pointerleave', () => {
+      if (!this.gesture) {
+        this.cursor = null;
+        this.requestRender();
+      }
+    });
+    this.svg.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    this.svg.addEventListener('dblclick', (e) => {
+      if (this.tool === 'wall') {
+        e.preventDefault();
+        this.finishDraw();
+      }
+    });
+    this.svg.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // ------------------------------------------------------------ koordinat
+
+  toScreen(p: V): V {
+    return { x: p.x * this.s + this.ox, y: this.oy - p.y * this.s };
+  }
+  toWorld(x: number, y: number): V {
+    return { x: (x - this.ox) / this.s, y: (this.oy - y) / this.s };
+  }
+  private eventPos(e: { clientX: number; clientY: number }): V {
+    const r = this.svg.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  fit() {
+    const plan = this.store.plan;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    // Fokus ke rumah bila sudah ada tembok; kalau belum, tampilkan seluruh kavling.
+    if (plan.nodes.length >= 2) {
+      for (const n of plan.nodes) {
+        xs.push(n.x);
+        ys.push(n.y);
+      }
+    } else {
+      for (const [x, y] of plan.lot.polygon) {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
+    if (!xs.length) {
+      xs.push(0, 1000);
+      ys.push(0, 800);
+    }
+    const W = this.svg.clientWidth || 800;
+    const H = this.svg.clientHeight || 600;
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const pad = 40;
+    this.s = Math.max(0.02, Math.min((W - pad * 2) / Math.max(1, maxX - minX), (H - pad * 2) / Math.max(1, maxY - minY)));
+    this.ox = (W - (maxX - minX) * this.s) / 2 - minX * this.s;
+    this.oy = (H + (maxY - minY) * this.s) / 2 + minY * this.s;
+    this.requestRender();
+  }
+
+  zoomAt(sx: number, sy: number, factor: number) {
+    const w = this.toWorld(sx, sy);
+    this.s = Math.max(0.02, Math.min(20, this.s * factor));
+    this.ox = sx - w.x * this.s;
+    this.oy = sy + w.y * this.s;
+    this.requestRender();
+  }
+
+  // ------------------------------------------------------------ alat
+
+  setTool(t: Tool) {
+    if (this.tool === 'wall' && t !== 'wall') this.finishDraw();
+    this.tool = t;
+    this.snapped = null;
+    this.onStateChange?.();
+    this.requestRender();
+  }
+
+  finishDraw() {
+    this.draw = null;
+    this.lengthBuffer = '';
+    this.onStateChange?.();
+    this.requestRender();
+  }
+
+  private addPoint(p: V) {
+    if (!this.draw) {
+      this.draw = { last: roundV(p), start: roundV(p), count: 0 };
+      this.onStateChange?.();
+      this.requestRender();
+      return;
+    }
+    if (dist(p, this.draw.last) < 0.5) return;
+    this.addSegmentTo(p);
+  }
+
+  private addSegmentTo(p: V) {
+    if (!this.draw) return;
+    const a = this.draw.last;
+    const b = roundV(p);
+    const err = this.store.commit((plan) => {
+      addWallBetween(plan, a, b, { thickness: this.thickness, kind: this.separator ? 'separator' : 'wall' });
+    });
+    if (err) {
+      toast(err, 'error');
+      return;
+    }
+    this.draw.last = b;
+    this.draw.count += 1;
+    this.lengthBuffer = '';
+    if (this.draw.count >= 2 && dist(b, this.draw.start) < 1) this.finishDraw();
+    else this.onStateChange?.();
+    this.requestRender();
+  }
+
+  /** Tambah segmen dengan panjang tertentu. dir = arah; bila kosong, ikuti kursor. */
+  addSegmentLength(length: number, dir?: V) {
+    if (!this.draw) {
+      toast('Ketuk titik awal tembok di denah dulu.', 'warn');
+      return;
+    }
+    if (!(length > 0)) {
+      toast('Isi panjang tembok (cm).', 'warn');
+      return;
+    }
+    let d = dir;
+    if (!d && this.cursor) d = snapAngleDir(this.draw.last, this.cursor, this.angleMode);
+    if (!d || (d.x === 0 && d.y === 0)) {
+      toast('Arahkan kursor atau pakai tombol arah.', 'warn');
+      return;
+    }
+    this.addSegmentTo(add(this.draw.last, scale(norm(d), length)));
+  }
+
+  /** Keyboard (dipanggil dari main). Kembalikan true bila ditangani. */
+  handleKey(e: KeyboardEvent): boolean {
+    if (this.tool === 'wall' && this.draw) {
+      if (/^[0-9]$/.test(e.key) || e.key === '.' || e.key === ',') {
+        this.lengthBuffer += e.key === ',' ? '.' : e.key;
+        this.onStateChange?.();
+        this.requestRender();
+        return true;
+      }
+      if (e.key === 'Backspace' && this.lengthBuffer) {
+        this.lengthBuffer = this.lengthBuffer.slice(0, -1);
+        this.onStateChange?.();
+        this.requestRender();
+        return true;
+      }
+      if (e.key === 'Enter') {
+        const v = parseFloat(this.lengthBuffer);
+        if (this.lengthBuffer && Number.isFinite(v)) this.addSegmentLength(v);
+        else this.finishDraw();
+        return true;
+      }
+      if (e.key === 'Escape') {
+        this.finishDraw();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------ dialog ukuran
+
+  async editWallLength(wallId: string, roomId: string | null) {
+    const plan = this.store.plan;
+    const w = getWall(plan, wallId);
+    if (!w) return;
+    const room = roomId ? plan.rooms.find((r) => r.id === roomId) : null;
+    const cur = (roomId ? innerEdgeLength(plan, wallId, roomId) : null) ?? wallLength(plan, w);
+    const labA = endCompass(plan, w, 'A');
+    const labB = endCompass(plan, w, 'B');
+    const res = await promptNumber({
+      title: room ? `Sisi dalam — ${room.name}` : 'Panjang tembok (garis as)',
+      label: room ? 'Panjang plester ke plester' : 'Panjang',
+      value: cur,
+      unit: 'cm',
+      choices: [
+        { label: `Tahan ujung ${labA}`, value: w.nodeA },
+        { label: `Tahan ujung ${labB}`, value: w.nodeB },
+      ],
+      hint: 'Ujung yang ditahan diam. Tembok yang tersambung di ujung lain ikut bergeser sejajar.',
+    });
+    if (!res) return;
+    const err = this.store.commit((p) => setWallLength(p, wallId, res.value, res.choice!, roomId));
+    if (err) toast(err, 'error');
+  }
+
+  // ------------------------------------------------------------ pointer
+
+  private snapOpts(extra?: Partial<Parameters<typeof snapPoint>[2]>) {
+    return { radius: 14 / this.s, angleMode: this.angleMode, ...extra };
+  }
+
+  /** Titik tambahan untuk mode ukur: sudut dalam dan sudut luar (seberang tembok) setiap ruangan. */
+  private walkSnapPoints(): V[] {
+    const plan = this.store.plan;
+    const out: V[] = [];
+    const map = edgeWallMap(plan);
+    for (const r of plan.rooms) {
+      const inner = roomInnerPolygon(plan, r, map);
+      out.push(...inner);
+      const center = roomCenterPolygon(plan, r);
+      if (center.length >= 3 && center.length === r.nodeIds.length) {
+        const n = r.nodeIds.length;
+        const d = r.nodeIds.map((id, i) => {
+          const w = map.get(edgeKey(id, r.nodeIds[(i + 1) % n]));
+          return w && w.kind === 'wall' ? -w.thickness / 2 : 0;
+        });
+        out.push(...offsetPolygon(center, d));
+      }
+    }
+    return out;
+  }
+
+  private updateSnap(sp: V) {
+    const raw = this.toWorld(sp.x, sp.y);
+    this.cursor = raw;
+    const plan = this.store.plan;
+    if (this.tool === 'wall') {
+      this.snapped = snapPoint(plan, raw, this.snapOpts({ from: this.draw?.last ?? null }));
+    } else if (this.tool === 'walk') {
+      this.snapped = snapPoint(plan, raw, this.snapOpts({ angleMode: 0, extraPoints: this.walkSnapPoints(), grid: 1 }));
+    } else {
+      this.snapped = null;
+    }
+  }
+
+  private onDown(e: PointerEvent) {
+    this.svg.setPointerCapture(e.pointerId);
+    const p = this.eventPos(e);
+    this.pointers.set(e.pointerId, p);
+    if (this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      if (this.gesture?.type === 'node' || this.gesture?.type === 'opening') this.store.cancelTransient();
+      const mid = lerp(a, b, 0.5);
+      this.gesture = { type: 'pinch', d0: Math.max(10, dist(a, b)), s0: this.s, world: this.toWorld(mid.x, mid.y) };
+      this.down = null;
+      return;
+    }
+    if (this.pointers.size > 2) return;
+    const t = (e.target as Element).closest('[data-kind]');
+    const kind = t?.getAttribute('data-kind') ?? '';
+    const id = t?.getAttribute('data-id') ?? '';
+    this.down = { x: p.x, y: p.y, kind, id, wall: t?.getAttribute('data-wall') ?? '', room: t?.getAttribute('data-room') ?? '' };
+    if (e.button === 1 || e.button === 2 || this.spaceDown) {
+      this.gesture = { type: 'pan', sx: p.x, sy: p.y, ox: this.ox, oy: this.oy, panned: true };
+      return;
+    }
+    if (this.tool === 'select' && kind === 'node') {
+      this.store.select({ kind: 'node', id });
+      this.store.beginTransient();
+      this.gesture = { type: 'node', id, sx: p.x, sy: p.y, moved: false };
+      return;
+    }
+    if (this.tool === 'select' && kind === 'opening') {
+      const plan = this.store.plan;
+      const op = getOpening(plan, id);
+      if (op) {
+        this.store.select({ kind: 'opening', id });
+        const w = getWall(plan, op.wallId)!;
+        const [a, b] = wallEnds(plan, w);
+        const u = dot(sub(this.toWorld(p.x, p.y), a), norm(sub(b, a)));
+        this.store.beginTransient();
+        this.gesture = { type: 'opening', id, sx: p.x, sy: p.y, grab: u - openingStartFromA(plan, op), moved: false };
+        return;
+      }
+    }
+    this.gesture = { type: 'pan', sx: p.x, sy: p.y, ox: this.ox, oy: this.oy, panned: false };
+  }
+
+  private onMove(e: PointerEvent) {
+    const p = this.eventPos(e);
+    if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
+    const g = this.gesture;
+    if (g?.type === 'pinch') {
+      if (this.pointers.size < 2) return;
+      const [a, b] = [...this.pointers.values()];
+      const mid = lerp(a, b, 0.5);
+      this.s = Math.max(0.02, Math.min(20, (g.s0 * dist(a, b)) / g.d0));
+      this.ox = mid.x - g.world.x * this.s;
+      this.oy = mid.y + g.world.y * this.s;
+      this.requestRender();
+      return;
+    }
+    this.updateSnap(p);
+    if (g?.type === 'pan') {
+      const dx = p.x - g.sx;
+      const dy = p.y - g.sy;
+      if (!g.panned && Math.hypot(dx, dy) > 6) g.panned = true;
+      if (g.panned) {
+        this.ox = g.ox + dx;
+        this.oy = g.oy + dy;
+      }
+    } else if (g?.type === 'node') {
+      if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
+      g.moved = true;
+      const plan = this.store.plan;
+      const snap = snapPoint(plan, this.toWorld(p.x, p.y), this.snapOpts({ angleMode: 0, excludeNodeId: g.id, grid: 1 }));
+      this.snapped = snap;
+      this.store.updateTransient((pl) => moveNode(pl, g.id, snap.p));
+      return;
+    } else if (g?.type === 'opening') {
+      if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
+      g.moved = true;
+      const plan = this.store.plan;
+      const op = getOpening(plan, g.id);
+      if (op) {
+        const w = getWall(plan, op.wallId)!;
+        const [a, b] = wallEnds(plan, w);
+        const u = dot(sub(this.toWorld(p.x, p.y), a), norm(sub(b, a)));
+        const s = Math.round(u - g.grab);
+        const tmp = JSON.parse(JSON.stringify(op));
+        setOpeningStartFromA(plan, tmp, s);
+        const err = updateOpening(JSON.parse(JSON.stringify(plan)), op.id, { offset: tmp.offset });
+        if (!err) this.store.updateTransient(() => Object.assign(op, { offset: tmp.offset }));
+      }
+      return;
+    }
+    this.renderStatus();
+    this.requestRender();
+  }
+
+  private onUp(e: PointerEvent, cancel = false) {
+    this.pointers.delete(e.pointerId);
+    const g = this.gesture;
+    if (g?.type === 'pinch') {
+      if (this.pointers.size < 2) this.gesture = null;
+      return;
+    }
+    this.gesture = null;
+    if (!g) return;
+    if (g.type === 'node' || g.type === 'opening') {
+      if (g.moved && !cancel) this.store.endTransient(g.type === 'node' ? (pl) => weld(pl, 1) : undefined);
+      else this.store.cancelTransient();
+      this.snapped = null;
+      return;
+    }
+    if (g.type === 'pan' && !g.panned && !cancel && this.down) {
+      const p = this.eventPos(e);
+      this.tap(this.down, p);
+    }
+    this.down = null;
+  }
+
+  private onWheel(e: WheelEvent) {
+    e.preventDefault();
+    const p = this.eventPos(e);
+    if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) this.zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
+    else {
+      this.ox -= e.deltaX;
+      this.requestRender();
+    }
+  }
+
+  private tap(info: NonNullable<Editor2D['down']>, sp: V) {
+    const plan = this.store.plan;
+    this.updateSnap(sp);
+    const world = this.toWorld(sp.x, sp.y);
+    switch (this.tool) {
+      case 'select':
+        if (info.kind === 'dim') {
+          void this.editWallLength(info.wall, info.room || null);
+        } else if (info.kind === 'wall' || info.kind === 'room' || info.kind === 'opening' || info.kind === 'node') {
+          this.store.select({ kind: info.kind, id: info.id });
+        } else {
+          this.store.select(null);
+        }
+        break;
+      case 'wall':
+        this.addPoint(this.snapped?.p ?? world);
+        break;
+      case 'opening': {
+        let wallId = '';
+        if (info.kind === 'wall') wallId = info.id;
+        else if (info.kind === 'dim') wallId = info.wall;
+        else if (info.kind === 'opening') wallId = getOpening(plan, info.id)?.wallId ?? '';
+        if (!wallId) {
+          toast('Ketuk tepat di tembok untuk memasang bukaan.', 'warn');
+          return;
+        }
+        let newId = '';
+        const err = this.store.commit((pl) => {
+          const r = placeOpeningAt(pl, wallId, world, this.openingType);
+          if (r.error) return r.error;
+          newId = r.op!.id;
+        });
+        if (err) toast(err, 'error');
+        else {
+          this.store.select({ kind: 'opening', id: newId });
+          toast(`${OPENING_TYPES[this.openingType].label} dipasang. Atur ukurannya di panel.`, 'ok');
+        }
+        break;
+      }
+      case 'walk':
+        this.walkStart = roundV(this.snapped?.p ?? world);
+        this.onWalkPick?.(this.walkStart);
+        this.requestRender();
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------ gambar
+
+  requestRender() {
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.render();
+    });
+  }
+
+  private renderStatus() {
+    const c = this.cursor;
+    const sn = this.snapped;
+    const names: Record<string, string> = {
+      node: 'ujung tembok',
+      mid: 'tengah tembok',
+      point: 'sudut ruangan',
+      wall: 'tembok',
+      lot: 'garis kavling',
+      angle: `sudut ${this.angleMode}°`,
+      grid: 'grid',
+    };
+    let txt = c ? `x ${fmtCm((sn?.p ?? c).x)} · y ${fmtCm((sn?.p ?? c).y)} cm` : '';
+    if (sn && names[sn.kind]) txt += ` · nempel: ${names[sn.kind]}`;
+    if (this.tool === 'wall' && this.draw && this.lengthBuffer) txt += ` · panjang: ${this.lengthBuffer} cm (Enter)`;
+    this.status.textContent = txt;
+  }
+
+  render() {
+    const plan = this.store.plan;
+    const sel = this.store.selection;
+    const W = this.svg.clientWidth;
+    const H = this.svg.clientHeight;
+    if (!W || !H) return;
+    const out: string[] = [];
+    out.push(this.gridSvg(W, H));
+
+    // Kavling
+    const lot = plan.lot.polygon.map(([x, y]) => this.toScreen({ x, y }));
+    out.push(`<polygon class="lot" points="${pts(lot)}"/>`);
+
+    // Ruangan
+    const map = edgeWallMap(plan);
+    const roomInner = new Map(plan.rooms.map((r) => [r.id, roomInnerPolygon(plan, r, map)]));
+    for (const r of plan.rooms) {
+      const inner = roomInner.get(r.id)!;
+      if (inner.length < 3) continue;
+      const cls = `room t-${r.type}${r.measured ? ' measured' : ''}${sel?.kind === 'room' && sel.id === r.id ? ' sel' : ''}`;
+      out.push(`<polygon class="${cls}" data-kind="room" data-id="${r.id}" points="${pts(inner.map((p) => this.toScreen(p)))}"/>`);
+    }
+
+    // Tembok
+    const layouts: WallLayout[] = [];
+    for (const w of plan.walls) {
+      let a: V, b: V;
+      try {
+        [a, b] = wallEnds(plan, w);
+      } catch {
+        continue;
+      }
+      const isSel = sel?.kind === 'wall' && sel.id === w.id;
+      const sa = this.toScreen(a);
+      const sb = this.toScreen(b);
+      if (w.kind === 'separator') {
+        out.push(`<line class="sep${isSel ? ' sel' : ''}" x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}"/>`);
+      } else {
+        const L = wallLayout(plan, w);
+        layouts.push(L);
+        const h = w.thickness / 2;
+        for (const [u0, u1] of L.solids) {
+          const q = [
+            add(add(L.a, scale(L.dir, u0)), scale(L.n, -h)),
+            add(add(L.a, scale(L.dir, u1)), scale(L.n, -h)),
+            add(add(L.a, scale(L.dir, u1)), scale(L.n, h)),
+            add(add(L.a, scale(L.dir, u0)), scale(L.n, h)),
+          ].map((p) => this.toScreen(p));
+          out.push(`<polygon class="wall${isSel ? ' sel' : ''}" points="${pts(q)}"/>`);
+        }
+      }
+      const hw = Math.max(16, w.thickness * this.s + 6);
+      out.push(
+        `<line class="hit" data-kind="wall" data-id="${w.id}" x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke-width="${hw}"/>`,
+      );
+    }
+
+    // Bukaan
+    for (const L of layouts) for (const o of L.ops) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id));
+
+    // Label ruangan (dipendekkan bila ruangan kecil di layar)
+    const boxOf = (poly: V[]) => {
+      const sp = poly.map((p) => this.toScreen(p));
+      const xs = sp.map((p) => p.x);
+      const ys = sp.map((p) => p.y);
+      return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    };
+    const roomBox = new Map(plan.rooms.map((r) => [r.id, boxOf(roomInner.get(r.id)!)]));
+    for (const r of plan.rooms) {
+      const inner = roomInner.get(r.id)!;
+      if (inner.length < 3) continue;
+      const bb = roomBox.get(r.id)!;
+      if (bb.h < 30 || bb.w < 36) continue;
+      const c = this.toScreen(centroid(inner));
+      const area = polygonArea(inner);
+      const maxChars = Math.max(3, Math.floor((bb.w - 8) / 6.8));
+      const name = r.name.length > maxChars ? `${r.name.slice(0, maxChars - 1)}…` : r.name;
+      out.push(
+        `<g class="rlabel" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">` +
+          `<text class="rname" y="-4">${esc(name)}</text>` +
+          `<text class="rarea" y="12">${fmtArea(area)} m²${r.measured ? ' ✓' : ''}</text></g>`,
+      );
+    }
+
+    // Garis ukuran (sisi dalam per ruangan)
+    const inRoom = new Set<string>();
+    for (const r of plan.rooms) {
+      const bb = roomBox.get(r.id)!;
+      const roomSel = sel?.kind === 'room' && sel.id === r.id;
+      const roomBig = Math.min(bb.w, bb.h) >= 110;
+      for (const e of roomEdges(plan, r)) {
+        if (!e.wallId) continue;
+        inRoom.add(e.wallId);
+        const wallSel = sel?.kind === 'wall' && sel.id === e.wallId;
+        if (!(roomBig || roomSel || wallSel) || e.length * this.s < 40) continue;
+        const mid = lerp(e.innerA, e.innerB, 0.5);
+        const inward = left(norm(sub(e.innerB, e.innerA)));
+        const sm = this.toScreen(mid);
+        const pos = { x: sm.x + inward.x * 13, y: sm.y - inward.y * 13 };
+        out.push(this.dimLabel(pos, fmtCm(e.length), e.wallId, r.id));
+      }
+    }
+    for (const L of layouts) {
+      if (inRoom.has(L.wall.id) || L.length * this.s < 34) continue;
+      const mid = this.toScreen(lerp(L.a, L.b, 0.5));
+      const off = (L.wall.thickness / 2) * this.s + 12;
+      out.push(this.dimLabel({ x: mid.x + L.n.x * off, y: mid.y - L.n.y * off }, fmtCm(L.length), L.wall.id, ''));
+    }
+
+    // Titik (node)
+    if (this.tool === 'select') {
+      for (const n of plan.nodes) {
+        const p = this.toScreen(n);
+        const isSel = sel?.kind === 'node' && sel.id === n.id;
+        const sz = isSel ? 12 : 8;
+        out.push(
+          `<g data-kind="node" data-id="${n.id}"><circle class="hit" cx="${p.x}" cy="${p.y}" r="13"/>` +
+            `<rect class="node${isSel ? ' sel' : ''}" x="${p.x - sz / 2}" y="${p.y - sz / 2}" width="${sz}" height="${sz}"/></g>`,
+        );
+      }
+    }
+
+    // Pratinjau menggambar
+    if (this.tool === 'wall' && this.draw) {
+      const a = this.toScreen(this.draw.last);
+      out.push(`<circle class="draw-start" cx="${this.toScreen(this.draw.start).x}" cy="${this.toScreen(this.draw.start).y}" r="5"/>`);
+      if (this.snapped && this.cursor) {
+        let target = this.snapped.p;
+        const typed = parseFloat(this.lengthBuffer);
+        if (this.lengthBuffer && Number.isFinite(typed)) {
+          target = add(this.draw.last, scale(snapAngleDir(this.draw.last, this.cursor, this.angleMode), typed));
+        }
+        const b = this.toScreen(target);
+        const tw = Math.max(2, this.thickness * this.s);
+        out.push(`<line class="draw-prev" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${tw}"/>`);
+        const len = dist(this.draw.last, target);
+        const m = lerp(a, b, 0.5);
+        out.push(`<g class="draw-len" transform="translate(${m.x},${m.y - 14})"><rect x="-34" y="-11" width="68" height="20" rx="4"/><text y="4">${this.lengthBuffer ? this.lengthBuffer + '▌' : fmtCm(len)} cm</text></g>`);
+      }
+    }
+    // Penanda snap
+    if (this.snapped && (this.tool === 'wall' || this.tool === 'walk' || this.gesture?.type === 'node')) {
+      const p = this.toScreen(this.snapped.p);
+      out.push(`<circle class="snap snap-${this.snapped.kind}" cx="${p.x}" cy="${p.y}" r="6"/>`);
+    }
+    // Pratinjau jalan keliling
+    if (this.tool === 'walk') {
+      if (this.walkPreview && this.walkPreview.length > 1) {
+        const ps = this.walkPreview.map((p) => this.toScreen(p));
+        out.push(`<polyline class="walk-prev" points="${pts(ps)}"/>`);
+        ps.forEach((p, i) => {
+          if (i < ps.length - 1 || ps.length === 1)
+            out.push(`<g class="walk-pt" transform="translate(${p.x},${p.y})"><circle r="9"/><text y="4">${i + 1}</text></g>`);
+        });
+      } else if (this.walkStart) {
+        const p = this.toScreen(this.walkStart);
+        out.push(`<g class="walk-pt" transform="translate(${p.x},${p.y})"><circle r="9"/><text y="4">1</text></g>`);
+      }
+    }
+
+    this.svg.innerHTML = out.join('');
+    this.renderStatus();
+  }
+
+  private dimLabel(p: V, text: string, wallId: string, roomId: string) {
+    const w = text.length * 7 + 10;
+    return (
+      `<g class="dim" data-kind="dim" data-id="${wallId}" data-wall="${wallId}" data-room="${roomId}" transform="translate(${p.x.toFixed(1)},${p.y.toFixed(1)})">` +
+      `<rect x="${-w / 2}" y="-9" width="${w}" height="18" rx="4"/><text y="4">${text}</text></g>`
+    );
+  }
+
+  private gridSvg(W: number, H: number): string {
+    const x0 = (0 - this.ox) / this.s;
+    const x1 = (W - this.ox) / this.s;
+    const y1 = this.oy / this.s;
+    const y0 = (this.oy - H) / this.s;
+    const lines = (step: number) => {
+      let d = '';
+      for (let x = Math.ceil(x0 / step) * step; x <= x1; x += step) {
+        const sx = (x * this.s + this.ox).toFixed(1);
+        d += `M${sx} 0V${H}`;
+      }
+      for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
+        const sy = (this.oy - y * this.s).toFixed(1);
+        d += `M0 ${sy}H${W}`;
+      }
+      return d;
+    };
+    let out = '';
+    if (10 * this.s >= 7) out += `<path class="grid-minor" d="${lines(10)}"/>`;
+    if (100 * this.s >= 8) out += `<path class="grid-major" d="${lines(100)}"/>`;
+    return out;
+  }
+
+  private openingSvg(L: WallLayout, o: { op: Plan['openings'][number]; s: number; e: number }, selected: boolean): string {
+    const { op } = o;
+    const h = L.wall.thickness / 2;
+    const at = (u: number, v: number) => this.toScreen(add(add(L.a, scale(L.dir, u)), scale(L.n, v)));
+    const line = (p: V, q: V, cls = 'op-line') => `<line class="${cls}" x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}"/>`;
+    const rect = [at(o.s, -h), at(o.e, -h), at(o.e, h), at(o.s, h)];
+    const parts: string[] = [];
+    const sg = op.swing.side === 'left' ? 1 : -1;
+    const face = sg * h;
+    const w = o.e - o.s;
+    switch (op.type) {
+      case 'jendela': {
+        parts.push(`<polygon class="op-win" points="${pts(rect)}"/>`);
+        parts.push(line(at(o.s, 0), at(o.e, 0), 'op-glass'));
+        const k = Math.max(1, op.leaves);
+        for (let i = 1; i < k; i++) parts.push(line(at(o.s + (w * i) / k, -h), at(o.s + (w * i) / k, h)));
+        break;
+      }
+      case 'ventilasi': {
+        parts.push(`<polygon class="op-vent" points="${pts(rect)}"/>`);
+        const m = Math.max(2, Math.round(w / 8));
+        for (let i = 0; i < m; i++) {
+          const u = o.s + ((i + 0.5) * w) / m;
+          parts.push(line(at(u - w / m / 2, -h), at(u + w / m / 2, h)));
+        }
+        break;
+      }
+      case 'glass_block': {
+        parts.push(`<polygon class="op-gb" points="${pts(rect)}"/>`);
+        const m = Math.max(1, Math.round(w / 20));
+        for (let i = 1; i < m; i++) parts.push(line(at(o.s + (w * i) / m, -h), at(o.s + (w * i) / m, h)));
+        parts.push(line(at(o.s, 0), at(o.e, 0)));
+        break;
+      }
+      case 'bukaan':
+        parts.push(`<polygon class="op-open" points="${pts(rect)}"/>`);
+        break;
+      case 'pintu':
+      case 'pintu_lipat': {
+        parts.push(line(at(o.s, -h), at(o.s, h), 'op-jamb'), line(at(o.e, -h), at(o.e, h), 'op-jamb'));
+        const arc = (hu: number, ou: number, r: number) => {
+          const dirU = Math.sign(ou - hu);
+          const ps: V[] = [];
+          for (let i = 0; i <= 12; i++) {
+            const th = (i / 12) * (Math.PI / 2);
+            ps.push(at(hu + dirU * r * Math.cos(th), face + sg * r * Math.sin(th)));
+          }
+          return `<polyline class="op-arc" points="${pts(ps)}"/>` + line(at(hu, face), at(hu, face + sg * r), 'op-leaf');
+        };
+        if (op.type === 'pintu') {
+          if (op.leaves >= 2) parts.push(arc(o.s, o.e, w / 2), arc(o.e, o.s, w / 2));
+          else if (op.swing.hinge === 'A') parts.push(arc(o.s, o.e, w));
+          else parts.push(arc(o.e, o.s, w));
+        } else {
+          const k = Math.max(2, op.leaves);
+          const depth = Math.min(25, w / k);
+          const ps: V[] = [];
+          for (let i = 0; i <= k; i++) ps.push(at(o.s + (w * i) / k, face + (i % 2 ? sg * depth : 0)));
+          parts.push(`<polyline class="op-leaf" points="${pts(ps)}"/>`);
+        }
+        break;
+      }
+    }
+    const pad = 4 / this.s;
+    const hit = [at(o.s - pad, -h - pad), at(o.e + pad, -h - pad), at(o.e + pad, h + pad), at(o.s - pad, h + pad)];
+    return (
+      `<g class="op${selected ? ' sel' : ''}">${parts.join('')}</g>` +
+      `<polygon class="hit op-hit" data-kind="opening" data-id="${op.id}" points="${pts(hit)}"/>`
+    );
+  }
+}

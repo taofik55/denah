@@ -1,0 +1,183 @@
+// State aplikasi: plan + seleksi + undo/redo + simpan otomatis ke localStorage.
+import type { Plan, Selection } from './types';
+import { migrate } from './serialize';
+import { syncRooms } from '../geometry/rooms';
+
+const KEY = 'denah3d.tanjungsari.plan';
+const MAX_HISTORY = 200;
+
+export type Reason = 'plan' | 'selection';
+type Listener = (reason: Reason) => void;
+
+export function loadSaved(): Plan | null {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    return migrate(JSON.parse(raw));
+  } catch (e) {
+    console.warn('Gagal memuat data tersimpan', e);
+    try {
+      if (raw) localStorage.setItem(`${KEY}.rusak.${Date.now()}`, raw); // jangan hilangkan data
+    } catch {
+      /* abaikan */
+    }
+    return null;
+  }
+}
+
+export class Store {
+  plan: Plan;
+  selection: Selection = null;
+  private past: string[] = [];
+  private future: string[] = [];
+  private listeners = new Set<Listener>();
+  private transient: string | null = null;
+  private saveTimer = 0;
+  lastSaved: Date | null = null;
+
+  constructor(plan: Plan) {
+    this.plan = plan;
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(reason: Reason) {
+    for (const fn of this.listeners) fn(reason);
+  }
+
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
+
+  /**
+   * Ubah plan dalam satu langkah undo. Bila fn mengembalikan string (pesan kesalahan),
+   * perubahan dibatalkan dan pesan dikembalikan.
+   */
+  commit(fn: (p: Plan) => void | string | null): string | null {
+    const snap = JSON.stringify(this.plan);
+    let res: void | string | null;
+    try {
+      res = fn(this.plan);
+    } catch (e) {
+      this.plan = JSON.parse(snap);
+      console.error(e);
+      return e instanceof Error ? e.message : String(e);
+    }
+    if (typeof res === 'string') {
+      this.plan = JSON.parse(snap);
+      return res;
+    }
+    this.finish(snap);
+    return null;
+  }
+
+  private finish(snap: string) {
+    syncRooms(this.plan);
+    if (JSON.stringify(this.plan) === snap) {
+      this.emit('plan');
+      return;
+    }
+    this.past.push(snap);
+    if (this.past.length > MAX_HISTORY) this.past.shift();
+    this.future = [];
+    this.plan.meta.updated = new Date().toISOString();
+    this.validateSelection();
+    this.scheduleSave();
+    this.emit('plan');
+  }
+
+  /** Mulai perubahan beruntun (mis. seret titik) yang nanti jadi satu langkah undo. */
+  beginTransient() {
+    if (this.transient == null) this.transient = JSON.stringify(this.plan);
+  }
+  updateTransient(fn: (p: Plan) => void) {
+    fn(this.plan);
+    this.emit('plan');
+  }
+  endTransient(fn?: (p: Plan) => void) {
+    const snap = this.transient;
+    this.transient = null;
+    if (snap == null) return;
+    fn?.(this.plan);
+    this.finish(snap);
+  }
+  cancelTransient() {
+    if (this.transient == null) return;
+    this.plan = JSON.parse(this.transient);
+    this.transient = null;
+    this.emit('plan');
+  }
+
+  undo() {
+    const prev = this.past.pop();
+    if (!prev) return;
+    this.future.push(JSON.stringify(this.plan));
+    this.plan = JSON.parse(prev);
+    this.validateSelection();
+    this.scheduleSave();
+    this.emit('plan');
+  }
+
+  redo() {
+    const next = this.future.pop();
+    if (!next) return;
+    this.past.push(JSON.stringify(this.plan));
+    this.plan = JSON.parse(next);
+    this.validateSelection();
+    this.scheduleSave();
+    this.emit('plan');
+  }
+
+  /** Ganti seluruh plan (impor / muat contoh). Tetap bisa di-undo. */
+  replace(plan: Plan) {
+    this.past.push(JSON.stringify(this.plan));
+    this.future = [];
+    this.plan = plan;
+    this.selection = null;
+    this.scheduleSave();
+    this.emit('plan');
+    this.emit('selection');
+  }
+
+  select(sel: Selection) {
+    if (JSON.stringify(sel) === JSON.stringify(this.selection)) return;
+    this.selection = sel;
+    this.emit('selection');
+  }
+
+  private validateSelection() {
+    const s = this.selection;
+    if (!s) return;
+    const p = this.plan;
+    const ok =
+      (s.kind === 'wall' && p.walls.some((w) => w.id === s.id)) ||
+      (s.kind === 'node' && p.nodes.some((n) => n.id === s.id)) ||
+      (s.kind === 'room' && p.rooms.some((r) => r.id === s.id)) ||
+      (s.kind === 'opening' && p.openings.some((o) => o.id === s.id));
+    if (!ok) {
+      this.selection = null;
+      this.emit('selection');
+    }
+  }
+
+  private scheduleSave() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.saveNow(), 400);
+  }
+
+  saveNow() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.plan));
+      this.lastSaved = new Date();
+    } catch (e) {
+      console.warn('Gagal menyimpan ke localStorage', e);
+    }
+  }
+}

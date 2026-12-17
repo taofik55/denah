@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 1,
+  "unit": "m",
+  "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Garis depan kavling: x = y / 7.5",
+  "meta": {
+    "name": "Rumah Tanjungsari",
+    "created": "2026-12-17T04:54:31.338Z",
+    "updated": "2026-12-17T04:54:31.338Z",
+    "notes": ""
+  },
+  "settings": {
+    "defaultCeilingHeight": 3.2,
+    "slabThickness": 0.12,
+    "defaultWallThickness": 0.1
+  },
+  "lot": {
+    "polygon": [
+      [
+        0,
+        0
+      ],
+      [
+        12.9,
+        0
+      ],
+      [
+        12.9,
+        7.68
+      ],
+      [
+        1.024,
+        7.68
+      ]
+    ]
+  },
+  "nodes": [
+    {
+      "id": "n_fw8pfg1z",
+      "x": 4.35,
+      "y": 0.05
+    },
+    {
+      "id": "n_9l26hx20",
+      "x": 4.35,
+      "y": 3
+    },
+    {
+      "id": "n_v74sap21",
+      "x": 1.55,
+      "y": 3
+    },
+    {
+      "id": "n_hjizwf22",
+      "x": 1.55,
+      "y": 0.05
+    }
+  ],
+  "walls": [
+    {
+      "id": "w_akqeif23",
+      "nodeA": "n_fw8pfg1z",
+      "nodeB": "n_9l26hx20",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.95,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            1.075,
+            1.875,
+            2.1,
+            3.2
+          ],
+          [
+            -0.05,
+            1.075,
+            0,
+            3.2
+          ],
+          [
+            1.875,
+            3,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_ilqg3z24",
+      "nodeA": "n_9l26hx20",
+      "nodeB": "n_v74sap21",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.8,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            0.9,
+            1.9,
+            0,
+            0.9
+          ],
+          [
+            0.9,
+            1.9,
+            2.1,
+            3.2
+          ],
+          [
+            -0.05,
+            0.9,
+            0,
+            3.2
+          ],
+          [
+            1.9,
+            2.85,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_7pxi9525",
+      "nodeA": "n_v74sap21",
+      "nodeB": "n_hjizwf22",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.95,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            0.975,
+            1.975,
+            0,
+            0.9
+          ],
+          [
+            0.975,
+            1.975,
+            2.1,
+            3.2
+          ],
+          [
+            -0.05,
+            0.975,
+            0,
+            3.2
+          ],
+          [
+            1.975,
+            3,
+            0,
+            3.2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "w_dtvcpr26",
+      "nodeA": "n_hjizwf22",
+      "nodeB": "n_fw8pfg1z",
+      "thickness": 0.1,
+      "height": null,
+      "kind": "wall",
+      "notes": "",
+      "derived": {
+        "length": 2.8,
+        "extA": 0.05,
+        "extB": 0.05,
+        "base": 0,
+        "height": 3.2,
+        "pieces": [
+          [
+            0.9,
+            1.9,
+            0,
+            0.9
+          ],
+          [
+            0.9,
+            1.9,
+            2.1,
+            3.2
+          ],
+          [
+            -0.05,
+            0.9,
+            0,
+            3.2
+          ],
+          [
+            1.9,
+            2.85,
+            0,
+            3.2
+          ]
+        ]
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "r_7nwdd727",
+      "name": "Room 2 (kamar depan)",
+      "type": "kamar",
+      "nodeIds": [
+        "n_fw8pfg1z",
+        "n_9l26hx20",
+        "n_v74sap21",
+        "n_hjizwf22"
+      ],
+      "floorLevel": 0,
+      "ceilingHeight": 3.2,
+      "measured": true,
+      "measuredDiagonals": [
+        3.926,
+        3.926
+      ],
+      "notes": "",
+      "polygon": [
+        [
+          4.3,
+          0.1
+        ],
+        [
+          4.3,
+          2.95
+        ],
+        [
+          1.6,
+          2.95
+        ],
+        [
+          1.6,
+          0.1
+        ]
+      ],
+      "area": 7.7,
+      "derived": {
+        "centerPolygon": [
+          [
+            4.35,
+            0.05
+          ],
+          [
+            4.35,
+            3
+          ],
+          [
+            1.55,
+            3
+          ],
+          [
+            1.55,
+            0.05
+          ]
+        ]
+      }
+    }
+  ],
+  "openings": [
+    {
+      "id": "o_pye8f028",
+      "wallId": "w_akqeif23",
+      "type": "pintu",
+      "offsetFrom": "A",
+      "offset": 1.025,
+      "width": 0.8,
+      "sill": 0,
+      "head": 2.1,
+      "leaves": 1,
+      "swing": {
+        "side": "left",
+        "hinge": "A"
+      },
+      "notes": "",
+      "derived": {
+        "startFromA": 1.075,
+        "endFromA": 1.875
+      }
+    },
+    {
+      "id": "o_jcgznp29",
+      "wallId": "w_ilqg3z24",
+      "type": "jendela",
+      "offsetFrom": "A",
+      "offset": 0.85,
+      "width": 1,
+      "sill": 0.9,
+      "head": 2.1,
+      "leaves": 2,
+      "swing": {
+        "side": "left",
+        "hinge": "A"
+      },
+      "notes": "",
+      "derived": {
+        "startFromA": 0.9,
+        "endFromA": 1.9
+      }
+    },
+    {
+      "id": "o_bx8r462a",
+      "wallId": "w_7pxi9525",
+      "type": "jendela",
+      "offsetFrom": "A",
+      "offset": 0.925,
+      "width": 1,
+      "sill": 0.9,
+      "head": 2.1,
+      "leaves": 2,
+      "swing": {
+        "side": "left",
+        "hinge": "A"
+      },
+      "notes": "",
+      "derived": {
+        "startFromA": 0.975,
+        "endFromA": 1.975
+      }
+    },
+    {
+      "id": "o_ge87hh2b",
+      "wallId": "w_dtvcpr26",
+      "type": "jendela",
+      "offsetFrom": "A",
+      "offset": 0.85,
+      "width": 1,
+      "sill": 0.9,
+      "head": 2.1,
+      "leaves": 2,
+      "swing": {
+        "side": "left",
+        "hinge": "A"
+      },
+      "notes": "",
+      "derived": {
+        "startFromA": 0.9,
+        "endFromA": 1.9
+      }
+    }
+  ]
+}

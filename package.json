@@ -1,0 +1,25 @@
+{
+  "name": "denah3d-tanjungsari",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Denah 2D/3D rumah Tanjungsari: catat ukuran asli, cek konsistensi, ekspor ke Blender.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sample": "vite-node scripts/export-sample.ts"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "18.19.64",
+    "@types/three": "0.170.0",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
+  }
+}
