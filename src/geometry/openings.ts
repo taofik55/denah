@@ -30,9 +30,22 @@ export function validateOpening(plan: Plan, op: Opening): string | null {
     if (o.id === op.id || o.wallId !== op.wallId) continue;
     const s2 = openingStartFromA(plan, o);
     const e2 = s2 + o.width;
-    if (s < e2 - EPS && s2 < e - EPS) return 'Bukaan bertumpuk dengan bukaan lain di tembok ini.';
+    // Boleh bertumpuk ke samping bila tingginya tidak beririsan (mis. ventilasi di atas pintu).
+    if (s < e2 - EPS && s2 < e - EPS && op.sill < o.head - EPS && o.sill < op.head - EPS)
+      return 'Bukaan bertumpuk dengan bukaan lain di tembok ini (lebar dan tingginya beririsan).';
   }
   return null;
+}
+
+/** Bukaan lain di tembok yang sama yang rentang lebarnya beririsan dengan op (pasti di atas/bawahnya). */
+export function stackedWith(plan: Plan, op: Opening): Opening[] {
+  const s = openingStartFromA(plan, op);
+  const e = s + op.width;
+  return plan.openings.filter((o) => {
+    if (o.id === op.id || o.wallId !== op.wallId) return false;
+    const s2 = openingStartFromA(plan, o);
+    return s < s2 + o.width - EPS && s2 < e - EPS;
+  });
 }
 
 export function makeOpening(type: OpeningType, wallId: string, patch: Partial<Opening> = {}): Opening {
@@ -75,7 +88,13 @@ export function updateOpening(plan: Plan, id: string, patch: Partial<Opening>): 
  * Pasang bukaan di tembok pada titik p (tengah bukaan di proyeksi p), dibatasi supaya tidak
  * melewati ujung. Lebar otomatis dikecilkan bila tembok terlalu pendek.
  */
-export function placeOpeningAt(plan: Plan, wallId: string, p: V, type: OpeningType): { op?: Opening; error?: string } {
+export function placeOpeningAt(
+  plan: Plan,
+  wallId: string,
+  p: V,
+  type: OpeningType,
+  size: { width?: number; height?: number } = {},
+): { op?: Opening; error?: string } {
   const w = getWall(plan, wallId);
   if (!w) return { error: 'Tembok tidak ditemukan.' };
   const [a, b] = wallEnds(plan, w);
@@ -84,6 +103,8 @@ export function placeOpeningAt(plan: Plan, wallId: string, p: V, type: OpeningTy
   const lo = wallEndExt(plan, w, 'A');
   const hi = L - wallEndExt(plan, w, 'B');
   const op = makeOpening(type, wallId);
+  if (size.width && size.width > 0) op.width = size.width;
+  if (size.height && size.height > 0) op.head = op.sill + size.height;
   op.width = Math.min(op.width, Math.max(10, Math.floor(hi - lo)));
   const { height } = wallHeightInfo(plan, w);
   if (op.head > height) {
@@ -139,23 +160,39 @@ export function wallLayout(plan: Plan, w: Wall): WallLayout {
       return { op, s, e: s + op.width };
     })
     .sort((x, y) => x.s - y.s);
-  const solids: [number, number][] = [];
-  const pieces: WallPiece[] = [];
-  let cur = -extA;
+  const start = -extA;
   const end = length + extB;
-  for (const o of ops) {
-    const s = Math.max(cur, Math.min(end, o.s));
-    const e = Math.max(s, Math.min(end, o.e));
-    if (s > cur + 1e-6) solids.push([cur, s]);
-    if (e > s) {
-      const sill = Math.max(0, Math.min(height, o.op.sill));
-      const head = Math.max(sill, Math.min(height, o.op.head));
-      if (sill > 0) pieces.push({ u0: s, u1: e, z0: 0, z1: sill });
-      if (head < height) pieces.push({ u0: s, u1: e, z0: head, z1: height });
+  // Lubang (u, z). Bukaan boleh bertumpuk ke samping (mis. ventilasi di atas pintu), jadi tembok
+  // dipotong per segmen u di antara tepi-tepi bukaan, lalu tiap segmen dikurangi semua lubang yang menutupinya.
+  const holes = ops
+    .map((o) => {
+      const s = Math.max(start, Math.min(end, o.s));
+      const e = Math.max(s, Math.min(end, o.e));
+      const z0 = Math.max(0, Math.min(height, o.op.sill));
+      const z1 = Math.max(z0, Math.min(height, o.op.head));
+      return { s, e, z0, z1 };
+    })
+    .filter((h) => h.e - h.s > 1e-6 && h.z1 - h.z0 > 1e-6);
+  const cuts = [...new Set([start, end, ...holes.flatMap((h) => [h.s, h.e])])].sort((x, y) => x - y);
+  const spans: { u0: number; u1: number; clear: boolean; segs: [number, number][] }[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const u0 = cuts[i];
+    const u1 = cuts[i + 1];
+    if (u1 - u0 < 1e-6) continue;
+    const cover = holes.filter((h) => h.s < u1 - 1e-6 && h.e > u0 + 1e-6).sort((x, y) => x.z0 - y.z0);
+    const segs: [number, number][] = [];
+    let z = 0;
+    for (const h of cover) {
+      if (h.z0 > z + 1e-6) segs.push([z, h.z0]);
+      z = Math.max(z, h.z1);
     }
-    cur = Math.max(cur, e);
+    if (height > z + 1e-6) segs.push([z, height]);
+    const prev = spans[spans.length - 1];
+    const clear = cover.length === 0;
+    if (prev && Math.abs(prev.u1 - u0) < 1e-6 && prev.clear === clear && JSON.stringify(prev.segs) === JSON.stringify(segs)) prev.u1 = u1;
+    else spans.push({ u0, u1, clear, segs });
   }
-  if (end > cur + 1e-6) solids.push([cur, end]);
-  for (const [u0, u1] of solids) pieces.push({ u0, u1, z0: 0, z1: height });
+  const solids: [number, number][] = spans.filter((sp) => sp.clear).map((sp) => [sp.u0, sp.u1]);
+  const pieces: WallPiece[] = spans.flatMap((sp) => sp.segs.map(([z0, z1]) => ({ u0: sp.u0, u1: sp.u1, z0, z1 })));
   return { wall: w, a, b, dir, n: left(dir), length, extA, extB, base, height, ops, solids, pieces };
 }

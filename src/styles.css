@@ -708,8 +708,37 @@ summary {
 }
 .snap-node,
 .snap-point,
-.snap-mid {
+.snap-mid,
+.snap-wall,
+.snap-align {
   stroke: var(--ok);
+}
+.snap-axis {
+  stroke: var(--accent);
+}
+.hit.wsel,
+.wend-g,
+.wend-g .hit {
+  cursor: move;
+}
+.wend {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.wend-g:hover .wend,
+.wend.act {
+  fill: var(--accent);
+}
+.wguide {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 6 5;
+  stroke-opacity: 0.7;
+  pointer-events: none;
+}
+.draw-len {
+  pointer-events: none;
 }
 .walk-prev {
   fill: var(--walk-fill);
@@ -995,4 +1024,16 @@ button.icon {
 .flabel .fdim {
   font-weight: 400;
   fill: var(--muted);
+}
+
+/* bukaan bertumpuk di atas bukaan lain (ventilasi di atas pintu, dll.) */
+.op-high polygon {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+.op-high.sel polygon {
+  stroke: var(--accent);
+  stroke-width: 2;
 }

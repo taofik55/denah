@@ -4,7 +4,7 @@ import { V, add, dist, dot, fromAngle, len, lerp, scale, sub } from './vec';
 import { closestOnSegment, lineIntersection } from './polygon';
 import { wallEnds } from './walls';
 
-export type SnapKind = 'node' | 'mid' | 'point' | 'wall' | 'lot' | 'angle' | 'grid' | 'none';
+export type SnapKind = 'node' | 'mid' | 'point' | 'wall' | 'lot' | 'angle' | 'axis' | 'align' | 'grid' | 'none';
 
 export interface SnapResult {
   p: V;

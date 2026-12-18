@@ -28,9 +28,9 @@ npm run sample     # tulis ulang docs/contoh_denah.json dan docs/contoh_room2.js
 
 | Alat | Fungsi |
 |---|---|
-| **Pilih** (V) | Ketuk tembok/ruangan/bukaan/titik. Seret titik untuk menggeser. Ketuk **angka ukuran** untuk mengetik panjang baru dan memilih ujung yang ditahan. |
+| **Pilih** (V) | Ketuk tembok/ruangan/bukaan/titik. Seret titik untuk menggeser. Titik (dan **bulatan di ujung** tembok terpilih) bisa diseret bebas x/y, tapi ada **magnet lurus** yang menahan di garis tembok dan sumbu x/y — tarik cukup jauh untuk lepas, Shift = kunci. **Badan tembok terpilih** bisa diseret untuk menggeser; dengan **Shift** hanya tegak lurus tembok (tembok di kedua ujung ikut memanjang/memendek). Ketuk **angka ukuran** untuk mengetik panjang baru dan memilih ujung yang ditahan. |
 | **Tembok** (T) | Ketuk titik ke titik. Ketik panjang (cm) + Enter, atau isi *Panjang* lalu tombol arah ↑→↓←. Ketuk dua kali / **Selesai** untuk berhenti. Snap 90°/45°/bebas, ke ujung/tengah tembok, dan ke garis kavling miring. Centang *Pemisah ruang* untuk batas tanpa tembok (teras/carport). |
-| **Bukaan** (B) | Pilih jenis, ketuk tembok. Atur jarak dari sudut, lebar, ambang bawah/atas, daun, arah buka di panel. |
+| **Bukaan** (B) | Pilih jenis, isi lebar & tinggi (cm) bila beda dari bawaan, ketuk tembok. Di panel: jarak dari sudut, lebar, tinggi, ambang bawah/atas (ubah tinggi → ambang atas ikut; ubah ambang bawah → tinggi tetap), daun, arah buka. Bukaan boleh bertumpuk ke samping selama tingginya tidak beririsan, misalnya ventilasi di atas pintu/jendela (tombol **+ Ventilasi di atasnya** di panel pintu/jendela). Di denah, bukaan atas digambar putus-putus; ketuk pinggir luar temboknya untuk memilih. |
 | **Ukur keliling** (U) | Input utama di lapangan, lihat di bawah. |
 | **Perabot** (P) | Pilih jenis, ketuk denah. Perabot baru otomatis membelakangi tembok terdekat dan menempel (juga ke sudut). Seret untuk memindah, **R** putar 90° (Shift+R sebaliknya). Matikan *Nempel tembok* untuk menaruh bebas. |
 
@@ -48,7 +48,7 @@ npm run sample     # tulis ulang docs/contoh_denah.json dan docs/contoh_room2.js
 
 Contoh Room 2 (285 U/S × 270 B/T) hanya dengan angka: Ukur keliling → x = 160, y = 10 → arah Utara → 285, 270, 285, 270 → Buat ruangan. Hasil: 7,70 m², diagonal 392,6 cm. Lalu pilih tiap tembok dan ketuk **+ Pintu** / **+ Jendela** di panel.
 
-**3D**: tombol 2D / 3D / Berdampingan (di HP jadi tab). Kamera Orbit, Atas, dan **Jalan** (WASD/panah, Shift cepat, Q/E putar, seret untuk melihat; joystick di HP). Potong tembok: Penuh / ½ / Rendah. Centang *Dak* untuk menampilkan pelat dak. Klik objek 3D untuk memilihnya di panel.
+**3D**: tombol 2D / 3D / Berdampingan (di HP jadi tab). Kamera Orbit, Atas, dan **Jalan** (WASD/panah, Shift cepat, Q/E putar, seret untuk melihat; joystick di HP). Potong tembok: Penuh / ½ / Rendah. Centang *Dak* untuk menampilkan pelat dak. Klik objek 3D untuk memilihnya di panel. **Geser bukaan di 3D**: ketuk bukaan untuk memilih, lalu seret. Pintu bergeser sepanjang tembok; jendela, ventilasi, dan glass block juga bisa naik-turun. Seret melewati ujung tembok ke tembok lain untuk memindahkannya. Bukaan terpilih punya 4 titik biru: kiri/kanan untuk mengubah lebar (tepi seberang diam), atas/bawah untuk mengubah ambang atas/bawah. Posisi yang bertumpuk atau melewati ujung ditolak (bukaan berhenti di posisi valid terakhir). Satu seretan = satu Undo.
 
 **Data** (menu ☰): Ekspor JSON (unduh), Salin JSON (untuk HP yang susah mengunduh), Impor file / Tempel JSON (ke proyek yang sedang dibuka), **Muat denah lama (perkiraan)** (hanya di Tanjungsari), Kosongkan denah proyek ini, Proyek & sandbox. Undo/redo: Ctrl+Z / Ctrl+Y atau tombol ↶ ↷.
 

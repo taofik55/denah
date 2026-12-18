@@ -20,6 +20,7 @@ import {
 } from '../geometry/walls';
 import { innerEdgeLength } from '../geometry/rooms';
 import { setWallLength } from '../geometry/edit';
+import { MagnetLine, WallMoveTarget, moveWall, nodeDragTarget, nodeMagnetLines, wallMoveTarget } from '../geometry/drag';
 import { SnapResult, snapAngleDir, snapPoint } from '../geometry/snap';
 import { esc, promptNumber, toast } from './dialogs';
 import { FURNITURE } from '../model/furniture';
@@ -31,9 +32,31 @@ export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture';
 type Gesture =
   | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; panned: boolean }
   | { type: 'pinch'; d0: number; s0: number; world: V }
-  | { type: 'node'; id: string; sx: number; sy: number; moved: boolean }
+  | {
+      type: 'node';
+      id: string;
+      sx: number;
+      sy: number;
+      moved: boolean;
+      /** Selisih posisi titik − titik pegangan (cm). */
+      grab: V;
+      lines: MagnetLine[];
+      /** Garis magnet yang sedang menahan (indeks di lines). */
+      lock: number | null;
+    }
   | { type: 'opening'; id: string; sx: number; sy: number; grab: number; moved: boolean }
-  | { type: 'furniture'; id: string; sx: number; sy: number; grab: V; moved: boolean };
+  | { type: 'furniture'; id: string; sx: number; sy: number; grab: V; moved: boolean }
+  | {
+      type: 'wallmove';
+      wallId: string;
+      sx: number;
+      sy: number;
+      start: V;
+      base: string;
+      moved: boolean;
+      axis: boolean;
+      target: WallMoveTarget | null;
+    };
 
 const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
@@ -48,6 +71,8 @@ export class Editor2D {
   thickness = 10;
   separator = false;
   openingType: OpeningType = 'pintu';
+  /** Ukuran bukaan baru (cm) untuk alat Bukaan; kosong = ukuran bawaan jenisnya. */
+  openingSize: { width?: number; height?: number } = {};
   furnitureType: FurnitureType = 'kasur';
   /** Perabot otomatis menempel ke tembok saat dipasang/diseret. */
   furnitureSnap = true;
@@ -371,7 +396,8 @@ export class Editor2D {
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
-      if (this.gesture?.type === 'node' || this.gesture?.type === 'opening' || this.gesture?.type === 'furniture') this.store.cancelTransient();
+      const gt = this.gesture?.type;
+      if (gt === 'node' || gt === 'opening' || gt === 'furniture' || gt === 'wallmove') this.store.cancelTransient();
       const mid = lerp(a, b, 0.5);
       this.gesture = { type: 'pinch', d0: Math.max(10, dist(a, b)), s0: this.s, world: this.toWorld(mid.x, mid.y) };
       this.down = null;
@@ -386,11 +412,28 @@ export class Editor2D {
       this.gesture = { type: 'pan', sx: p.x, sy: p.y, ox: this.ox, oy: this.oy, panned: true };
       return;
     }
-    if (this.tool === 'select' && kind === 'node') {
-      this.store.select({ kind: 'node', id });
-      this.store.beginTransient();
-      this.gesture = { type: 'node', id, sx: p.x, sy: p.y, moved: false };
-      return;
+    // Titik (atau bulatan ujung tembok terpilih): seret bebas x/y dengan magnet lurus.
+    if (this.tool === 'select' && (kind === 'node' || kind === 'wallend')) {
+      const plan = this.store.plan;
+      const n = plan.nodes.find((q) => q.id === id);
+      if (n) {
+        if (kind === 'node') this.store.select({ kind: 'node', id });
+        this.store.beginTransient();
+        const grab = sub(n, this.toWorld(p.x, p.y));
+        this.gesture = { type: 'node', id, sx: p.x, sy: p.y, moved: false, grab, lines: nodeMagnetLines(plan, id), lock: null };
+        return;
+      }
+    }
+    // Badan tembok yang sudah terpilih: geser sejajar (Shift = hanya tegak lurus tembok).
+    if (this.tool === 'select' && kind === 'wall') {
+      const sel = this.store.selection;
+      if (getWall(this.store.plan, id) && sel?.kind === 'wall' && sel.id === id) {
+        this.store.beginTransient();
+        const base = JSON.stringify(this.store.plan.nodes);
+        const start = this.toWorld(p.x, p.y);
+        this.gesture = { type: 'wallmove', wallId: id, sx: p.x, sy: p.y, start, base, moved: false, axis: e.shiftKey, target: null };
+        return;
+      }
     }
     if (this.tool === 'select' && kind === 'furniture') {
       const f = getFurniture(this.store.plan, id);
@@ -444,10 +487,31 @@ export class Editor2D {
     } else if (g?.type === 'node') {
       if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
       g.moved = true;
-      const plan = this.store.plan;
-      const snap = snapPoint(plan, this.toWorld(p.x, p.y), this.snapOpts({ angleMode: 0, excludeNodeId: g.id, grid: 1 }));
-      this.snapped = snap;
-      this.store.updateTransient((pl) => moveNode(pl, g.id, snap.p));
+      const raw = add(this.toWorld(p.x, p.y), g.grab);
+      const t = nodeDragTarget(this.store.plan, g.id, g.lines, raw, g.lock, {
+        radius: 14 / this.s,
+        enter: 12 / this.s,
+        leave: 44 / this.s,
+        hard: e.shiftKey,
+      });
+      g.lock = t.lock;
+      this.snapped = { p: t.p, kind: t.kind };
+      this.store.updateTransient((pl) => moveNode(pl, g.id, t.p));
+      this.renderStatus();
+      return;
+    } else if (g?.type === 'wallmove') {
+      if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
+      g.moved = true;
+      g.axis = e.shiftKey;
+      const drag = sub(this.toWorld(p.x, p.y), g.start);
+      this.store.updateTransient((pl) => {
+        pl.nodes = JSON.parse(g.base);
+        const t = wallMoveTarget(pl, g.wallId, drag, g.axis, 14 / this.s);
+        g.target = t;
+        moveWall(pl, g.wallId, t.delta);
+      });
+      this.snapped = null;
+      this.renderStatus();
       return;
     } else if (g?.type === 'furniture') {
       if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
@@ -489,8 +553,9 @@ export class Editor2D {
     }
     this.gesture = null;
     if (!g) return;
-    if (g.type === 'node' || g.type === 'opening' || g.type === 'furniture') {
-      if (g.moved && !cancel) this.store.endTransient(g.type === 'node' ? (pl) => weld(pl, 1) : undefined);
+    if (g.type === 'node' || g.type === 'opening' || g.type === 'furniture' || g.type === 'wallmove') {
+      const welds = g.type === 'node' || g.type === 'wallmove';
+      if (g.moved && !cancel) this.store.endTransient(welds ? (pl) => weld(pl, 1) : undefined);
       else this.store.cancelTransient();
       this.snapped = null;
       return;
@@ -540,7 +605,7 @@ export class Editor2D {
         }
         let newId = '';
         const err = this.store.commit((pl) => {
-          const r = placeOpeningAt(pl, wallId, world, this.openingType);
+          const r = placeOpeningAt(pl, wallId, world, this.openingType, this.openingSize);
           if (r.error) return r.error;
           newId = r.op!.id;
         });
@@ -591,11 +656,18 @@ export class Editor2D {
       wall: 'tembok',
       lot: 'garis kavling',
       angle: `sudut ${this.angleMode}°`,
+      axis: 'lurus (magnet)',
+      align: 'sejajar sudut lain',
       grid: 'grid',
     };
     let txt = c ? `x ${fmtCm((sn?.p ?? c).x)} · y ${fmtCm((sn?.p ?? c).y)} cm` : '';
     if (sn && names[sn.kind]) txt += ` · nempel: ${names[sn.kind]}`;
     if (this.tool === 'wall' && this.draw && this.lengthBuffer) txt += ` · panjang: ${this.lengthBuffer} cm (Enter)`;
+    const g = this.gesture;
+    if (g?.type === 'node' && g.moved)
+      txt += g.lock != null ? ' · magnet lurus: tarik jauh dari garis untuk lepas · Shift = kunci' : ' · dekatkan ke garis tembok/sumbu untuk lurus';
+    if (g?.type === 'wallmove' && g.target)
+      txt = `geser ${fmtCm(Math.abs(g.target.offset))} cm${g.target.kind === 'align' ? ' · sejajar sudut lain' : ''} · ${g.axis ? 'lurus tegak lurus tembok (Shift)' : 'tahan Shift untuk geser lurus saja'}`;
     this.status.textContent = txt;
   }
 
@@ -652,12 +724,18 @@ export class Editor2D {
       }
       const hw = Math.max(16, w.thickness * this.s + 6);
       out.push(
-        `<line class="hit" data-kind="wall" data-id="${w.id}" x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke-width="${hw}"/>`,
+        `<line class="hit${isSel && this.tool === 'select' ? ' wsel' : ''}" data-kind="wall" data-id="${w.id}" x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke-width="${hw}"/>`,
       );
     }
 
-    // Bukaan
-    for (const L of layouts) for (const o of L.ops) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id));
+    // Bukaan. Bukaan yang bertumpuk di atas bukaan lain (mis. ventilasi di atas pintu) digambar putus-putus,
+    // sesudah bukaan bawahnya, dan diketuk dari pinggir luar tembok.
+    for (const L of layouts) {
+      const high = (o: WallLayout['ops'][number]) =>
+        L.ops.some((x) => x !== o && x.s < o.e - 0.01 && o.s < x.e - 0.01 && x.op.sill < o.op.sill);
+      const ordered = [...L.ops].sort((x, y) => Number(high(x)) - Number(high(y)));
+      for (const o of ordered) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id, high(o)));
+    }
 
     // Perabot
     for (const f of plan.furniture) {
@@ -745,6 +823,50 @@ export class Editor2D {
       }
     }
 
+    // Garis magnet / pratinjau geser tembok.
+    const gg = this.gesture;
+    const ext = (this.svg.clientWidth + this.svg.clientHeight) / this.s;
+    const guide = (o: V, d: V) => {
+      const p1 = this.toScreen(add(o, scale(d, -ext)));
+      const p2 = this.toScreen(add(o, scale(d, ext)));
+      out.push(`<line class="wguide" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/>`);
+    };
+    const tag = (at: V, txt: string) => {
+      const m = this.toScreen(at);
+      const bw = txt.length * 7 + 14;
+      out.push(`<g class="draw-len" transform="translate(${m.x},${m.y - 22})"><rect x="${-bw / 2}" y="-11" width="${bw}" height="20" rx="4"/><text y="4">${txt}</text></g>`);
+    };
+    if (gg?.type === 'node' && gg.moved && gg.lock != null) {
+      const L = gg.lines[gg.lock];
+      if (L) guide(L.o, L.d);
+    }
+    if (gg?.type === 'wallmove' && gg.moved && gg.target) {
+      const w = getWall(plan, gg.wallId);
+      if (w) {
+        const [a, b] = wallEnds(plan, w);
+        const d = norm(sub(b, a));
+        if (gg.axis) guide(sub(a, gg.target.delta), d);
+        tag(lerp(a, b, 0.5), `${fmtCm(Math.abs(gg.target.offset))} cm`);
+      }
+    }
+
+    // Pegangan ujung tembok terpilih: seret untuk memanjangkan/memendekkan.
+    if (this.tool === 'select' && sel?.kind === 'wall') {
+      const w = getWall(plan, sel.id);
+      const g = gg?.type === 'node' ? gg : null;
+      if (w) {
+        const [a, b] = wallEnds(plan, w);
+        for (const [nid, q] of [[w.nodeA, a], [w.nodeB, b]] as const) {
+          const s = this.toScreen(q);
+          const act = g?.id === nid;
+          out.push(
+            `<g class="wend-g" data-kind="wallend" data-id="${nid}" data-wall="${w.id}"><circle class="hit" cx="${s.x}" cy="${s.y}" r="16"/>` +
+              `<circle class="wend${act ? ' act' : ''}" cx="${s.x}" cy="${s.y}" r="${act ? 8 : 7}"/></g>`,
+          );
+        }
+      }
+    }
+
     // Pratinjau menggambar
     if (this.tool === 'wall' && this.draw) {
       const a = this.toScreen(this.draw.last);
@@ -818,13 +940,25 @@ export class Editor2D {
     return out;
   }
 
-  private openingSvg(L: WallLayout, o: { op: Plan['openings'][number]; s: number; e: number }, selected: boolean): string {
+  private openingSvg(L: WallLayout, o: { op: Plan['openings'][number]; s: number; e: number }, selected: boolean, stackedHigh = false): string {
     const { op } = o;
     const h = L.wall.thickness / 2;
     const at = (u: number, v: number) => this.toScreen(add(add(L.a, scale(L.dir, u)), scale(L.n, v)));
     const line = (p: V, q: V, cls = 'op-line') => `<line class="${cls}" x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}"/>`;
     const rect = [at(o.s, -h), at(o.e, -h), at(o.e, h), at(o.s, h)];
     const parts: string[] = [];
+    if (stackedHigh) {
+      // Di atas bidang potong denah: garis putus-putus sedikit di luar muka tembok, area ketuk di kedua pinggirnya.
+      const g = 3 / this.s;
+      const band = 9 / this.s;
+      const outline = [at(o.s, -h - g), at(o.e, -h - g), at(o.e, h + g), at(o.s, h + g)];
+      const strip = (v0: number, v1: number) => pts([at(o.s, v0), at(o.e, v0), at(o.e, v1), at(o.s, v1)]);
+      return (
+        `<g class="op op-high${selected ? ' sel' : ''}"><polygon points="${pts(outline)}"/></g>` +
+        `<polygon class="hit op-hit" data-kind="opening" data-id="${op.id}" points="${strip(h, h + band)}"/>` +
+        `<polygon class="hit op-hit" data-kind="opening" data-id="${op.id}" points="${strip(-h - band, -h)}"/>`
+      );
+    }
     const sg = op.swing.side === 'left' ? 1 : -1;
     const face = sg * h;
     const w = o.e - o.s;

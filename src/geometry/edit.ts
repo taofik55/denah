@@ -5,18 +5,13 @@ import { centroid, offsetPolygon, pointInPolygon, polygonArea, signedArea } from
 import { addWall, createNode, getNode, getWall, moveNode, nodePos, otherEnd, wallLength, wallsAtNode, weld } from './walls';
 import { innerEdgeLength, roomCenterPolygon, syncRooms } from './rooms';
 
-/**
- * Geser ujung tembok yang tidak di-anchor sejauh delta (sepanjang arah tembok).
- * Tembok yang tersambung di ujung itu (dan tidak segaris) ikut bergeser sejajar,
- * sehingga ruangan persegi tetap persegi (seperti Home.by.me).
- */
-function pushEnd(plan: Plan, wallId: string, fixedId: string, movingId: string, delta: number): void {
+/** Titik yang ikut bergeser bila ujung movingId didorong sepanjang tembok (lihat pushEnd). */
+function pushSet(plan: Plan, wallId: string, fixedId: string, movingId: string): Set<string> {
+  const toMove = new Set([movingId]);
   const F = getNode(plan, fixedId);
   const M = getNode(plan, movingId);
-  if (!F || !M) return;
+  if (!F || !M) return toMove;
   const u = norm(sub(nodePos(M), nodePos(F)));
-  const d = scale(u, delta);
-  const toMove = new Set([movingId]);
   for (const o of wallsAtNode(plan, movingId)) {
     if (o.id === wallId) continue;
     const c = otherEnd(o, movingId);
@@ -27,7 +22,20 @@ function pushEnd(plan: Plan, wallId: string, fixedId: string, movingId: string, 
     if (Math.abs(cross(u, e)) < 0.17) continue; // segaris: ikut memendek/memanjang saja
     toMove.add(c);
   }
-  for (const id of toMove) {
+  return toMove;
+}
+
+/**
+ * Geser ujung tembok yang tidak di-anchor sejauh delta (sepanjang arah tembok).
+ * Tembok yang tersambung di ujung itu (dan tidak segaris) ikut bergeser sejajar,
+ * sehingga ruangan persegi tetap persegi (seperti Home.by.me).
+ */
+function pushEnd(plan: Plan, wallId: string, fixedId: string, movingId: string, delta: number): void {
+  const F = getNode(plan, fixedId);
+  const M = getNode(plan, movingId);
+  if (!F || !M) return;
+  const d = scale(norm(sub(nodePos(M), nodePos(F))), delta);
+  for (const id of pushSet(plan, wallId, fixedId, movingId)) {
     const n = getNode(plan, id)!;
     moveNode(plan, id, add(nodePos(n), d));
   }

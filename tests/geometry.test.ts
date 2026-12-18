@@ -4,6 +4,7 @@ import type { Plan } from '../src/model/types';
 import { addWall, createNode, deleteNode, getNode, splitWallAtPoint, wallLength, weld } from '../src/geometry/walls';
 import { detectFaces, roomInnerPolygon, roomNetArea, syncRooms, innerEdgeLength } from '../src/geometry/rooms';
 import { addRoomFromInnerPolygon, setWallLength } from '../src/geometry/edit';
+import { moveWall, nodeDragTarget, nodeMagnetLines, wallMoveTarget } from '../src/geometry/drag';
 import { closureError, distributeClosure, quadDiagonals, suggestQuadAngles, walkPoints } from '../src/geometry/walk';
 import { addOpening, makeOpening, placeOpeningAt, validateOpening, wallLayout } from '../src/geometry/openings';
 import { dist } from '../src/geometry/vec';
@@ -126,6 +127,79 @@ describe('ubah panjang tembok dengan anchor', () => {
   });
 });
 
+describe('seret titik dengan magnet lurus', () => {
+  const opts = { radius: 10, enter: 12, leave: 40 };
+  it('garis magnet: tembok tersambung + sumbu x/y (yang berimpit dihitung sekali)', () => {
+    const plan = emptyPlan();
+    const { ns } = rect(plan, 0, 0, 300, 200);
+    // titik timur laut: tembok timur (vertikal) dan utara (horizontal) berimpit dengan sumbu y/x
+    expect(nodeMagnetLines(plan, ns[2].id)).toHaveLength(2);
+  });
+  it('dekat garis tertahan lurus; perlu ditarik jauh untuk lepas', () => {
+    const plan = emptyPlan();
+    const { ns } = rect(plan, 0, 0, 300, 200);
+    const id = ns[2].id; // (300,200)
+    const lines = nodeMagnetLines(plan, id);
+    let t = nodeDragTarget(plan, id, lines, { x: 380, y: 208 }, null, opts);
+    expect(t.lock).not.toBeNull();
+    expect(t.p).toEqual({ x: 380, y: 200 });
+    expect(t.kind).toBe('axis');
+    // 25 cm dari garis: masih tertahan (lengket)
+    t = nodeDragTarget(plan, id, lines, { x: 390, y: 225 }, t.lock, opts);
+    expect(t.p).toEqual({ x: 390, y: 200 });
+    // 60 cm: lepas, bebas
+    t = nodeDragTarget(plan, id, lines, { x: 390, y: 260 }, t.lock, opts);
+    expect(t.lock).toBeNull();
+    expect(t.p).toEqual({ x: 390, y: 260 });
+    // tanpa lock sebelumnya, 25 cm dari garis = bebas
+    expect(nodeDragTarget(plan, id, lines, { x: 390, y: 225 }, null, opts).lock).toBeNull();
+    // Shift (hard) tidak pernah lepas
+    expect(nodeDragTarget(plan, id, lines, { x: 390, y: 400 }, null, { ...opts, hard: true }).lock).not.toBeNull();
+  });
+  it('tertahan di garis: menempel ke tembok lain dan sejajar titik lain', () => {
+    const plan = emptyPlan();
+    const { ns } = rect(plan, 0, 0, 300, 200);
+    const a = createNode(plan, { x: 500, y: 100 });
+    const b = createNode(plan, { x: 500, y: 300 });
+    addWall(plan, a.id, b.id);
+    createNode(plan, { x: 420, y: 600 });
+    const id = ns[2].id;
+    const lines = nodeMagnetLines(plan, id);
+    expect(nodeDragTarget(plan, id, lines, { x: 495, y: 205 }, null, opts)).toMatchObject({ kind: 'wall', p: { x: 500, y: 200 } });
+    expect(nodeDragTarget(plan, id, lines, { x: 424, y: 203 }, null, opts)).toMatchObject({ kind: 'align', p: { x: 420, y: 200 } });
+  });
+});
+
+describe('geser badan tembok', () => {
+  it('Shift: hanya tegak lurus tembok; tembok tersambung memanjang', () => {
+    const plan = emptyPlan();
+    const { ns, ws } = rect(plan, 0, 0, 300, 200);
+    const west = ws[3]; // (0,200)->(0,0)
+    const t = wallMoveTarget(plan, west.id, { x: -53, y: 37 }, true, 5);
+    expect(t.delta.y).toBeCloseTo(0);
+    expect(t.delta.x).toBeCloseTo(-53);
+    moveWall(plan, west.id, t.delta);
+    expect(getNode(plan, ns[0].id)).toMatchObject({ x: -53, y: 0 });
+    expect(getNode(plan, ns[3].id)).toMatchObject({ x: -53, y: 200 });
+    expect(wallLength(plan, ws[0])).toBeCloseTo(353);
+    expect(wallLength(plan, ws[2])).toBeCloseTo(353);
+  });
+  it('Shift: sejajar titik lain', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 300, 200);
+    createNode(plan, { x: -80, y: 500 });
+    const t = wallMoveTarget(plan, ws[3].id, { x: -76, y: 0 }, true, 10);
+    expect(t.kind).toBe('align');
+    expect(t.delta.x).toBeCloseTo(-80);
+  });
+  it('tanpa Shift: bebas x dan y', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 300, 200);
+    const t = wallMoveTarget(plan, ws[3].id, { x: -53.4, y: 37.2 }, false, 10);
+    expect(t.delta).toEqual({ x: -53, y: 37 });
+  });
+});
+
 describe('deteksi ruangan', () => {
   it('dua persegi panjang berbagi satu tembok → 2 ruangan', () => {
     const plan = emptyPlan();
@@ -221,6 +295,47 @@ describe('bukaan', () => {
     const { plan, south } = wallPlan();
     expect(addOpening(plan, makeOpening('pintu', south.id, { offset: 20, width: 80 }))).toBeNull();
     expect(addOpening(plan, makeOpening('jendela', south.id, { offset: 60, width: 80 }))).toMatch(/bertumpuk/);
+    // Tumpang tindih ke samping tapi tingginya beririsan (ventilasi 200–240 vs pintu 0–210) tetap ditolak.
+    expect(addOpening(plan, makeOpening('ventilasi', south.id, { offset: 20, width: 80, sill: 200, head: 240 }))).toMatch(/bertumpuk/);
+  });
+
+  it('pasang bukaan dengan lebar & tinggi pilihan', () => {
+    const { plan, south } = wallPlan();
+    const r = placeOpeningAt(plan, south.id, { x: 150, y: 0 }, 'jendela', { width: 140, height: 150 });
+    expect(r.error).toBeUndefined();
+    expect(r.op!.width).toBe(140);
+    expect(r.op!.sill).toBe(90);
+    expect(r.op!.head).toBe(240);
+  });
+
+  it('ventilasi di atas pintu boleh, tembok di atasnya tetap ada', () => {
+    const { plan, south } = wallPlan();
+    expect(addOpening(plan, makeOpening('pintu', south.id, { offset: 20, width: 80, sill: 0, head: 210 }))).toBeNull();
+    expect(addOpening(plan, makeOpening('ventilasi', south.id, { offset: 20, width: 80, sill: 210, head: 240 }))).toBeNull();
+    const L = wallLayout(plan, south);
+    expect(L.solids).toHaveLength(2);
+    // kiri penuh + kanan penuh + di atas ventilasi (240..320). Tidak ada potongan di 0..240.
+    expect(L.pieces).toHaveLength(3);
+    const mid = L.pieces.find((p) => p.u0 > -5 + 1e-6 && p.u1 < L.length + 5 - 1e-6)!;
+    expect(mid.z0).toBeCloseTo(240, 6);
+    expect(mid.z1).toBeCloseTo(320, 6);
+  });
+
+  it('ventilasi lebih sempit di atas pintu: tembok di samping ventilasi menutup di atas pintu', () => {
+    const { plan, south } = wallPlan();
+    expect(addOpening(plan, makeOpening('pintu', south.id, { offset: 20, width: 80, sill: 0, head: 210 }))).toBeNull();
+    expect(addOpening(plan, makeOpening('ventilasi', south.id, { offset: 40, width: 40, sill: 210, head: 240 }))).toBeNull();
+    const L = wallLayout(plan, south);
+    // Sudut plester di u = 5: pintu 25..105, ventilasi 45..85.
+    const at = (u: number) => L.pieces.filter((p) => p.u0 <= u && u <= p.u1).map((p) => [p.z0, p.z1]);
+    expect(at(30)).toEqual([[210, 320]]);
+    expect(at(60)).toEqual([[240, 320]]);
+    expect(at(100)).toEqual([[210, 320]]);
+    expect(at(200)).toEqual([[0, 320]]);
+    // Potongan tidak saling tumpang tindih.
+    for (const p of L.pieces)
+      for (const q of L.pieces)
+        if (p !== q) expect(p.u0 < q.u1 - 1e-6 && q.u0 < p.u1 - 1e-6 && p.z0 < q.z1 - 1e-6 && q.z0 < p.z1 - 1e-6).toBe(false);
   });
 
   it('jarak dari ujung B dihitung dari sudut plester', () => {

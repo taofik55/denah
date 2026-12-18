@@ -10,7 +10,7 @@ import { OPENING_TYPES, OPENING_TYPE_LIST, ROOM_TYPES, fmtArea, fmtCm } from '..
 import { V, left, lerp, norm, round2, sub } from '../geometry/vec';
 import { perimeter, polygonArea } from '../geometry/polygon';
 import { quadDiagonalsCompass, roomAtPoint, roomEdges, roomInnerPolygon, roomsOfWall, wallHeightInfo } from '../geometry/rooms';
-import { placeOpeningAt, updateOpening } from '../geometry/openings';
+import { addOpening, makeOpening, placeOpeningAt, stackedWith, updateOpening } from '../geometry/openings';
 import {
   deleteNode,
   deleteWall,
@@ -435,6 +435,14 @@ export class Panel {
       .join('');
     const typeOpts = OPENING_TYPE_LIST.map((t) => `<option value="${t}" ${t === o.type ? 'selected' : ''}>${OPENING_TYPES[t].label}</option>`).join('');
     const hasLeaf = o.type === 'pintu' || o.type === 'pintu_lipat' || o.type === 'jendela';
+    const stack = stackedWith(plan, o);
+    const wallH = wallHeightInfo(plan, w).height;
+    const canVentAbove = o.type !== 'ventilasi' && o.type !== 'glass_block' && o.head < wallH - 1 && !stack.some((x) => x.sill >= o.head - 0.01);
+    const stackHtml = stack.length
+      ? `<div class="field"><span>Bertumpuk dengan</span><div class="list">${stack
+          .map((x) => `<button type="button" class="list-item" data-a="op" data-v="${x.id}"><span>${OPENING_TYPES[x.type].label}</span><span class="muted">${fmtCm(x.sill)}–${fmtCm(x.head)} cm</span></button>`)
+          .join('')}</div></div>`
+      : '';
     this.el.innerHTML = `
       <h2>${OPENING_TYPES[o.type].label}</h2>
       ${field('Jenis', `<select data-f="type">${typeOpts}</select>`)}
@@ -446,12 +454,17 @@ export class Panel {
         </div>
       </div>
       ${field('Jarak dari sudut plester (cm)', numIn('offset', o.offset))}
-      ${field('Lebar (cm)', numIn('width', o.width))}
+      <div class="row">
+        ${field('Lebar (cm)', numIn('width', o.width))}
+        ${field('Tinggi (cm)', numIn('opheight', o.head - o.sill))}
+      </div>
       <div class="row">
         ${field('Ambang bawah (cm)', numIn('sill', o.sill))}
         ${field('Ambang atas (cm)', numIn('head', o.head))}
       </div>
-      <p class="hint">Tinggi bukaan ${fmtCm(o.head - o.sill)} cm. Diukur dari lantai.</p>
+      <p class="hint">Ambang diukur dari lantai. Ubah tinggi → ambang atas ikut; ubah ambang bawah → tinggi tetap. Tinggi tembok ${fmtCm(wallH)} cm. Bukaan lain boleh di atas/bawahnya selama tingginya tidak beririsan. Di 3D: seret bukaan terpilih, atau titik birunya untuk ubah lebar/tinggi.</p>
+      ${stackHtml}
+      ${canVentAbove ? `<div class="row"><button type="button" data-a="ventabove">+ Ventilasi di atasnya</button></div>` : ''}
       ${hasLeaf ? field('Jumlah daun', numIn('leaves', o.leaves)) : ''}
       ${
         hasLeaf && o.type !== 'jendela'
@@ -492,11 +505,42 @@ export class Panel {
       if (n == null) return this.render();
       upd({ [k]: k === 'leaves' ? Math.max(0, Math.round(n)) : n } as Partial<Opening>);
     };
-    (['offset', 'width', 'sill', 'head', 'leaves'] as const).forEach((k) => this.on(k, numSet(k)));
+    (['offset', 'width', 'head', 'leaves'] as const).forEach((k) => this.on(k, numSet(k)));
+    // Ambang bawah: tinggi bukaan dipertahankan (bukaan naik-turun utuh).
+    this.on('sill', (v) => {
+      const n = parseNum(v);
+      if (n == null) return this.render();
+      upd({ sill: n, head: n + (o.head - o.sill) });
+    });
+    this.on('opheight', (v) => {
+      const n = parseNum(v);
+      if (n == null || n <= 0) return this.render();
+      upd({ head: o.sill + n });
+    });
     this.click('side', (v) => upd({ swing: { ...o.swing, side: v as 'left' | 'right' } }));
     this.click('hinge', (v) => upd({ swing: { ...o.swing, hinge: v as 'A' | 'B' } }));
     this.on('notes', (v) => upd({ notes: v }));
     this.click('wallsel', () => this.store.select({ kind: 'wall', id: w.id }));
+    this.click('op', (id) => this.store.select({ kind: 'opening', id }));
+    this.click('ventabove', () => {
+      let id = '';
+      this.commit((p) => {
+        const v = makeOpening('ventilasi', o.wallId, {
+          offsetFrom: o.offsetFrom,
+          offset: o.offset,
+          width: o.width,
+          sill: o.head,
+          head: Math.min(wallH, o.head + OPENING_TYPES.ventilasi.head - OPENING_TYPES.ventilasi.sill),
+        });
+        const err = addOpening(p, v);
+        if (err) return err;
+        id = v.id;
+      });
+      if (id) {
+        this.store.select({ kind: 'opening', id });
+        toast('Ventilasi dipasang di atas bukaan. Atur lebar & tingginya di panel.', 'ok');
+      }
+    });
     this.click('del', () => {
       this.commit((p) => void (p.openings = p.openings.filter((x) => x.id !== o.id)));
       this.store.select(null);

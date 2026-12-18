@@ -43,6 +43,7 @@ const view3d = new View3D($('#view3d'), store);
 const walk = new WalkPanel(store, editor);
 const panel = new Panel($('#panel'), store, editor, walk, { kind: projectKind });
 editor.thickness = store.plan.settings.defaultWallThickness;
+view3d.onDragged = (msg) => toast(msg, 'ok');
 
 function syncProjectUI() {
   const info = projects.get(projectId);
@@ -146,7 +147,7 @@ function renderToolOpts() {
   shownTool = editor.tool;
   switch (editor.tool) {
     case 'select':
-      el.innerHTML = `<span class="hint">Ketuk tembok, ruangan, bukaan, perabot, atau titik untuk memilih. Seret titik/perabot untuk menggeser. Ketuk angka ukuran untuk mengetik panjang baru. Seret area kosong untuk menggeser denah.</span>
+      el.innerHTML = `<span class="hint">Ketuk tembok, ruangan, bukaan, perabot, atau titik untuk memilih. Seret titik/perabot untuk menggeser (titik ada magnet lurus). Tembok terpilih: seret badannya untuk menggeser, Shift = lurus saja (tembok di kedua ujung memanjang/memendek). Ketuk angka ukuran untuk mengetik panjang baru. Seret area kosong untuk menggeser denah.</span>
         <label class="chk"><input type="checkbox" data-o="fsnap" ${editor.furnitureSnap ? 'checked' : ''}/> Perabot nempel tembok</label>`;
       el.querySelector<HTMLInputElement>('[data-o="fsnap"]')!.addEventListener('change', (e) => (editor.furnitureSnap = (e.target as HTMLInputElement).checked));
       break;
@@ -199,10 +200,28 @@ function renderToolOpts() {
       updateToolOpts();
       break;
     case 'opening':
-      el.innerHTML = `
+      {
+        const d = OPENING_TYPES[editor.openingType];
+        const w = editor.openingSize.width ?? d.width;
+        const h = editor.openingSize.height ?? d.head - d.sill;
+        el.innerHTML = `
         <label class="mini">Jenis <select data-o="optype">${OPENING_TYPE_LIST.map((t) => `<option value="${t}" ${t === editor.openingType ? 'selected' : ''}>${OPENING_TYPES[t].label}</option>`).join('')}</select></label>
-        <span class="hint">Ketuk tembok untuk memasang. Atur jarak, lebar, dan ambang di panel. Seret bukaan (alat Pilih) untuk menggeser.</span>`;
-      el.querySelector<HTMLSelectElement>('[data-o="optype"]')!.addEventListener('change', (e) => (editor.openingType = (e.target as HTMLSelectElement).value as OpeningType));
+        <label class="mini">Lebar <input type="number" inputmode="decimal" step="any" data-o="opw" value="${w}" /></label>
+        <label class="mini">Tinggi <input type="number" inputmode="decimal" step="any" data-o="oph" value="${h}" /></label>
+        <span class="hint">cm. Ketuk tembok untuk memasang. Jarak & ambang diatur di panel; di 3D bukaan terpilih bisa diseret dan diubah ukurannya lewat titik biru.</span>`;
+      }
+      el.querySelector<HTMLSelectElement>('[data-o="optype"]')!.addEventListener('change', (e) => {
+        editor.openingType = (e.target as HTMLSelectElement).value as OpeningType;
+        editor.openingSize = {};
+        renderToolOpts();
+      });
+      const sizeIn = (k: 'width' | 'height', sel: string) =>
+        el.querySelector<HTMLInputElement>(sel)!.addEventListener('change', (e) => {
+          const v = parseFloat((e.target as HTMLInputElement).value.replace(',', '.'));
+          editor.openingSize = { ...editor.openingSize, [k]: v > 0 ? v : undefined };
+        });
+      sizeIn('width', '[data-o="opw"]');
+      sizeIn('height', '[data-o="oph"]');
       break;
     case 'walk':
       el.innerHTML = `<span class="hint">Ketuk denah untuk titik awal (sudut dalam ruangan), lalu isi panjang & belok di panel.</span>`;
@@ -372,6 +391,8 @@ const actions: Record<string, () => void | Promise<void>> = {
       value: [
         'ALAT',
         '• Pilih (V): ketuk untuk memilih, seret titik untuk menggeser, ketuk angka ukuran untuk mengubah panjang.',
+        '• Seret titik / bulatan ujung tembok: bebas x dan y, tapi magnet menahan di garis tembok & sumbu x/y (tarik jauh dari garis untuk lepas, Shift = kunci). Saat tertahan, nempel ke tembok lain/sejajar sudut lain.',
+        '• Tembok terpilih: seret badannya untuk menggeser. Shift = hanya tegak lurus tembok (mis. tembok barat hanya maju-mundur sumbu x), tembok di kedua ujung ikut memanjang/memendek.',
         '• Tembok (T): ketuk titik ke titik. Ketik panjang (cm) + Enter, atau isi Panjang lalu tombol arah. Ketuk dua kali / Selesai untuk berhenti.',
         '• Bukaan (B): pilih jenis, lalu ketuk tembok.',
         '• Ukur keliling (U): ketuk sudut awal, isi panjang + belok berurutan, cek selisih & diagonal, lalu Buat ruangan.',
@@ -385,6 +406,7 @@ const actions: Record<string, () => void | Promise<void>> = {
         '• Ctrl+Z / Ctrl+Y: undo / redo · Delete: hapus pilihan · Esc: selesai/batal',
         '• Spasi + seret atau tombol tengah mouse: geser denah · roda mouse: zoom',
         '• 3D mode Jalan: WASD / panah, Shift = cepat, Q/E = putar, seret = lihat sekeliling',
+        '• 3D: ketuk bukaan untuk memilih, lalu seret untuk menggeser (jendela/ventilasi juga naik-turun, bisa pindah tembok). Titik biru kiri/kanan = lebar, atas/bawah = tinggi.',
         '',
         'KOORDINAT',
         '• x = barat→timur (depan→belakang), y = selatan→utara, z = tinggi. Satuan input cm, ekspor meter.',
