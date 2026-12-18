@@ -1,9 +1,13 @@
 import './styles.css';
-import { Store, loadSaved } from './model/store';
-import { emptyPlan, OPENING_TYPES, OPENING_TYPE_LIST } from './model/plan';
+import { Store } from './model/store';
+import { emptyPlan, sandboxPlan, OPENING_TYPES, OPENING_TYPE_LIST } from './model/plan';
 import { buildSamplePlan } from './model/sample';
 import { exportJSON, importJSON } from './model/serialize';
-import type { OpeningType } from './model/types';
+import type { FurnitureType, OpeningType, Plan } from './model/types';
+import { Projects, TANJUNGSARI_ID, safeStorage } from './model/projects';
+import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST } from './model/furniture';
+import { getFurniture, updateFurniture, normAngle } from './geometry/furniture';
+import { openProjectsDialog, promptName, promptSandbox } from './ui/projectsDialog';
 import { fromAngle } from './geometry/vec';
 import { Editor2D, Tool } from './ui/editor2d';
 import { View3D } from './ui/view3d';
@@ -13,12 +17,71 @@ import { promptText, toast } from './ui/dialogs';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
-const store = new Store(loadSaved() ?? emptyPlan());
+// ---------------------------------------------------------------- proyek
+
+const projects = new Projects(safeStorage());
+let projectId = projects.currentId();
+
+const saverFor = (id: string) => (plan: Plan) => {
+  const ok = projects.savePlan(id, plan);
+  if (ok) projects.touch(id);
+  return ok;
+};
+
+function loadProjectPlan(id: string): Plan {
+  const saved = projects.loadPlan(id);
+  if (saved) return saved;
+  if (id === TANJUNGSARI_ID) return emptyPlan();
+  return sandboxPlan({ name: projects.get(id)?.name ?? 'Sandbox', lot: null });
+}
+
+const projectKind = () => projects.get(projectId)?.kind ?? 'tanjungsari';
+
+const store = new Store(loadProjectPlan(projectId), saverFor(projectId));
 const editor = new Editor2D($('#view2d'), store);
 const view3d = new View3D($('#view3d'), store);
 const walk = new WalkPanel(store, editor);
-const panel = new Panel($('#panel'), store, editor, walk);
+const panel = new Panel($('#panel'), store, editor, walk, { kind: projectKind });
 editor.thickness = store.plan.settings.defaultWallThickness;
+
+function syncProjectUI() {
+  const info = projects.get(projectId);
+  const name = info?.name ?? 'Rumah Tanjungsari';
+  $('#projectName').textContent = name;
+  document.title = `${name} · Denah 3D`;
+  const tanj = projectKind() === 'tanjungsari';
+  $('[data-action="load-sample"]').hidden = !tanj;
+}
+
+function switchProject(id: string) {
+  if (id === projectId) return;
+  store.saveNow();
+  projectId = id;
+  projects.setCurrent(id);
+  store.load(loadProjectPlan(id), saverFor(id));
+  editor.thickness = store.plan.settings.defaultWallThickness;
+  walk.thickness = store.plan.settings.defaultWallThickness;
+  setTool('select');
+  editor.fit();
+  view3d.requestFrame();
+  syncProjectUI();
+  toast(`Proyek "${projects.get(id)?.name}" dibuka.`, 'ok');
+}
+
+async function createSandbox(plan?: Plan, name?: string) {
+  let p = plan;
+  let n = name;
+  if (!p) {
+    const o = await promptSandbox({ name: `Sandbox ${projects.list().length}` });
+    if (!o) return;
+    p = sandboxPlan(o);
+    n = o.name;
+  }
+  store.saveNow();
+  p.meta.name = n ?? p.meta.name;
+  const info = projects.create(n ?? 'Sandbox', p);
+  switchProject(info.id);
+}
 
 // ---------------------------------------------------------------- tampilan 2D / 3D / berdampingan
 
@@ -83,7 +146,9 @@ function renderToolOpts() {
   shownTool = editor.tool;
   switch (editor.tool) {
     case 'select':
-      el.innerHTML = `<span class="hint">Ketuk tembok, ruangan, bukaan, atau titik untuk memilih. Seret titik untuk menggeser. Ketuk angka ukuran untuk mengetik panjang baru. Seret area kosong untuk menggeser denah.</span>`;
+      el.innerHTML = `<span class="hint">Ketuk tembok, ruangan, bukaan, perabot, atau titik untuk memilih. Seret titik/perabot untuk menggeser. Ketuk angka ukuran untuk mengetik panjang baru. Seret area kosong untuk menggeser denah.</span>
+        <label class="chk"><input type="checkbox" data-o="fsnap" ${editor.furnitureSnap ? 'checked' : ''}/> Perabot nempel tembok</label>`;
+      el.querySelector<HTMLInputElement>('[data-o="fsnap"]')!.addEventListener('change', (e) => (editor.furnitureSnap = (e.target as HTMLInputElement).checked));
       break;
     case 'wall':
       el.innerHTML = `
@@ -142,6 +207,21 @@ function renderToolOpts() {
     case 'walk':
       el.innerHTML = `<span class="hint">Ketuk denah untuk titik awal (sudut dalam ruangan), lalu isi panjang & belok di panel.</span>`;
       break;
+    case 'furniture': {
+      const opts = FURNITURE_GROUPS.map((g) => {
+        const items = FURNITURE_TYPE_LIST.filter((t) => FURNITURE[t].group === g);
+        return `<optgroup label="${g}">${items
+          .map((t) => `<option value="${t}" ${t === editor.furnitureType ? 'selected' : ''}>${FURNITURE[t].label} (${FURNITURE[t].w}×${FURNITURE[t].d})</option>`)
+          .join('')}</optgroup>`;
+      }).join('');
+      el.innerHTML = `
+        <label class="mini">Jenis <select data-o="ftype">${opts}</select></label>
+        <label class="chk"><input type="checkbox" data-o="fsnap" ${editor.furnitureSnap ? 'checked' : ''}/> Nempel tembok</label>
+        <span class="hint">Ketuk denah untuk memasang. Ukuran, rotasi, dan detail diatur di panel.</span>`;
+      el.querySelector<HTMLSelectElement>('[data-o="ftype"]')!.addEventListener('change', (e) => (editor.furnitureType = (e.target as HTMLSelectElement).value as FurnitureType));
+      el.querySelector<HTMLInputElement>('[data-o="fsnap"]')!.addEventListener('change', (e) => (editor.furnitureSnap = (e.target as HTMLInputElement).checked));
+      break;
+    }
   }
 }
 
@@ -186,7 +266,13 @@ document.addEventListener('click', (e) => {
 function fileName() {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
-  return `denah-tanjungsari-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  const slug =
+    (projects.get(projectId)?.name ?? 'denah')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'denah';
+  return `denah-${slug}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
 }
 
 function loadPlan(text: string) {
@@ -202,6 +288,38 @@ function loadPlan(text: string) {
 }
 
 const actions: Record<string, () => void | Promise<void>> = {
+  projects: () =>
+    openProjectsDialog({
+      list: () => projects.list(),
+      currentId: () => projectId,
+      open: (id) => switchProject(id),
+      createSandbox: () => createSandbox(),
+      duplicateCurrent: async () => {
+        const cur = projects.get(projectId)?.name ?? 'Denah';
+        const name = await promptName('Salin jadi sandbox', `${cur} (salinan)`);
+        if (!name) return;
+        const copy: Plan = JSON.parse(JSON.stringify(store.plan));
+        await createSandbox(copy, name);
+      },
+      rename: async (id) => {
+        const info = projects.get(id);
+        if (!info) return;
+        const name = await promptName('Ganti nama proyek', info.name);
+        if (!name) return;
+        projects.rename(id, name);
+        if (id === projectId) store.commit((p) => void (p.meta.name = name));
+        syncProjectUI();
+      },
+      remove: (id) => {
+        const info = projects.get(id);
+        if (!info || !confirm(`Hapus proyek "${info.name}" beserta seluruh denahnya? Tidak bisa di-undo. Ekspor JSON dulu bila perlu.`)) return;
+        if (id === projectId) {
+          switchProject(TANJUNGSARI_ID);
+        }
+        projects.remove(id);
+        toast(`Proyek "${info.name}" dihapus.`, 'ok');
+      },
+    }),
   undo: () => store.undo(),
   redo: () => store.redo(),
   'export-file': () => {
@@ -238,8 +356,13 @@ const actions: Record<string, () => void | Promise<void>> = {
   },
   fit: () => editor.fit(),
   'new-plan': () => {
-    if (!confirm('Mulai denah kosong? Denah sekarang bisa dikembalikan dengan Undo.')) return;
-    store.replace(emptyPlan());
+    if (!confirm('Kosongkan denah proyek ini? Kavling & pengaturan tetap. Bisa dikembalikan dengan Undo.')) return;
+    const cur = store.plan;
+    const fresh = projectKind() === 'tanjungsari' ? emptyPlan() : sandboxPlan({ name: cur.meta.name, lot: null });
+    fresh.lot = JSON.parse(JSON.stringify(cur.lot));
+    fresh.settings = { ...cur.settings };
+    fresh.meta.name = cur.meta.name;
+    store.replace(fresh);
     editor.fit();
   },
   help: async () => {
@@ -252,6 +375,11 @@ const actions: Record<string, () => void | Promise<void>> = {
         '• Tembok (T): ketuk titik ke titik. Ketik panjang (cm) + Enter, atau isi Panjang lalu tombol arah. Ketuk dua kali / Selesai untuk berhenti.',
         '• Bukaan (B): pilih jenis, lalu ketuk tembok.',
         '• Ukur keliling (U): ketuk sudut awal, isi panjang + belok berurutan, cek selisih & diagonal, lalu Buat ruangan.',
+        '• Perabot (P): pilih jenis, ketuk denah. Seret untuk memindah (menempel ke tembok), R = putar 90°. Ukuran & detail di panel.',
+        '',
+        'PROYEK',
+        '• Tombol nama proyek (kiri atas): ganti proyek, buat Sandbox baru (kavling bebas / tanpa kavling), atau salin denah jadi sandbox.',
+        '• Rumah Tanjungsari tetap ada dan tidak bisa dihapus.',
         '',
         'KEYBOARD',
         '• Ctrl+Z / Ctrl+Y: undo / redo · Delete: hapus pilihan · Esc: selesai/batal',
@@ -327,7 +455,18 @@ window.addEventListener('keydown', (e) => {
   }
   const walking3d = view3d.camMode === 'walk' && $('#main').dataset.view !== '2d';
   if (walking3d) return;
-  const map: Record<string, Tool> = { v: 'select', t: 'wall', b: 'opening', u: 'walk' };
+  if (k === 'r' && store.selection?.kind === 'furniture') {
+    const id = store.selection.id;
+    const f = getFurniture(store.plan, id);
+    if (f)
+      store.commit((p) => {
+        const err = updateFurniture(p, id, { rotation: normAngle(f.rotation + (e.shiftKey ? -90 : 90)) });
+        if (err) return err;
+        editor.fitFurniture(p, id);
+      });
+    return;
+  }
+  const map: Record<string, Tool> = { v: 'select', t: 'wall', b: 'opening', u: 'walk', p: 'furniture' };
   if (map[k]) setTool(map[k]);
 });
 window.addEventListener('keyup', (e) => {
@@ -343,6 +482,13 @@ document.addEventListener('visibilitychange', () => {
 
 applyView();
 setTool('select');
+syncProjectUI();
 if (!store.plan.nodes.length) {
-  toast('Denah kosong. Mulai gambar tembok, pakai Ukur keliling, atau buka menu Data → Muat denah lama.', 'info', 7000);
+  toast(
+    projectKind() === 'tanjungsari'
+      ? 'Denah kosong. Gambar tembok, pakai Ukur keliling, atau menu Data → Muat denah lama. Untuk rumah lain: tombol proyek → Sandbox baru.'
+      : 'Sandbox kosong. Gambar tembok atau pakai Ukur keliling, lalu pasang perabot.',
+    'info',
+    7000,
+  );
 }

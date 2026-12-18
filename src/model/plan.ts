@@ -1,6 +1,6 @@
 import type { Lot, OpeningType, Plan, RoomType } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const ROOM_TYPES: { value: RoomType; label: string }[] = [
   { value: 'kamar', label: 'Kamar' },
@@ -48,6 +48,7 @@ export function defaultLot(): Lot {
   };
 }
 
+/** Denah kosong rumah Tanjungsari (kavling miring bawaan). */
 export function emptyPlan(): Plan {
   const now = new Date().toISOString();
   return {
@@ -60,7 +61,38 @@ export function emptyPlan(): Plan {
     walls: [],
     rooms: [],
     openings: [],
+    furniture: [],
   };
+}
+
+/** Kavling persegi panjang lebar (x, cm) × dalam (y, cm) dari titik (0, 0). */
+export function rectLot(width: number, depth: number): Lot {
+  return {
+    polygon: [
+      [0, 0],
+      [width, 0],
+      [width, depth],
+      [0, depth],
+    ],
+  };
+}
+
+export interface SandboxOptions {
+  name: string;
+  /** Ukuran kavling (cm). null = tanpa kavling. */
+  lot: { width: number; depth: number } | null;
+  ceilingHeight?: number;
+  wallThickness?: number;
+}
+
+/** Denah kosong mode sandbox: kavling bebas atau tanpa kavling. */
+export function sandboxPlan(o: SandboxOptions): Plan {
+  const p = emptyPlan();
+  p.meta.name = o.name;
+  p.lot = o.lot ? rectLot(o.lot.width, o.lot.depth) : { polygon: [] };
+  if (o.ceilingHeight && o.ceilingHeight > 0) p.settings.defaultCeilingHeight = o.ceilingHeight;
+  if (o.wallThickness && o.wallThickness > 0) p.settings.defaultWallThickness = o.wallThickness;
+  return p;
 }
 
 /** Format panjang cm untuk tampilan: 285 → "285", 285.46 → "285,5". */

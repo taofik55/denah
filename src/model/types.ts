@@ -77,7 +77,52 @@ export interface Opening {
   notes: string;
 }
 
+export type FurnitureType =
+  | 'kasur'
+  | 'sofa'
+  | 'sofa_l'
+  | 'kursi'
+  | 'meja'
+  | 'meja_tv'
+  | 'rak'
+  | 'drawer'
+  | 'lemari'
+  | 'meja_dapur'
+  | 'kulkas'
+  | 'mesin_cuci'
+  | 'wastafel'
+  | 'closet_duduk'
+  | 'closet_jongkok'
+  | 'bak_mandi'
+  | 'shower'
+  | 'kotak';
+
+/**
+ * Perabot. Bingkai lokal: x = lebar, y = dalam (sisi belakang di +y, menempel tembok), z = tinggi.
+ * Rotasi berlawanan jarum jam (derajat). Rotasi 0 = bagian depan menghadap selatan.
+ */
+export interface Furniture {
+  id: Id;
+  type: FurnitureType;
+  name: string;
+  /** Titik tengah tapak (cm). */
+  x: number;
+  y: number;
+  rotation: number;
+  width: number;
+  depth: number;
+  height: number;
+  /** Tinggi dasar perabot dari lantai ruangan (cm), mis. lemari gantung. */
+  elevation: number;
+  /** Cermin kiri-kanan (mis. sisi L sofa, engsel pintu kulkas). */
+  mirror: boolean;
+  /** Parameter khusus per jenis (lihat katalog). */
+  params: Record<string, number>;
+  notes: string;
+}
+
 export interface Lot {
+  /** Kosong = tanpa batas kavling (mode sandbox). */
   polygon: Pt[];
 }
 
@@ -104,6 +149,7 @@ export interface Plan {
   walls: Wall[];
   rooms: Room[];
   openings: Opening[];
+  furniture: Furniture[];
 }
 
 export type Selection =
@@ -111,4 +157,5 @@ export type Selection =
   | { kind: 'node'; id: Id }
   | { kind: 'room'; id: Id }
   | { kind: 'opening'; id: Id }
+  | { kind: 'furniture'; id: Id }
   | null;

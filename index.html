@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#2f6fde" />
-    <meta name="description" content="Denah 2D/3D rumah Tanjungsari: catat ukuran asli, cek konsistensi, ekspor ke Blender." />
-    <title>Denah Rumah Tanjungsari</title>
+    <meta name="description" content="Denah 2D/3D: catat ukuran asli rumah, susun perabot, lihat 3D, ekspor ke Blender. Rumah Tanjungsari + mode sandbox." />
+    <title>Denah 3D</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6fde'/%3E%3Cpath d='M7 25V12l9-6 9 6v13h-7v-7h-4v7z' fill='white'/%3E%3C/svg%3E"
@@ -14,11 +14,13 @@
   <body>
     <div id="app">
       <header class="toolbar">
+        <button type="button" class="project-btn" data-action="projects" title="Ganti atau buat proyek"><span id="projectName">Rumah Tanjungsari</span> ▾</button>
         <div class="seg tools" role="group" aria-label="Alat">
           <button type="button" data-tool="select" title="Pilih & geser (V)">Pilih</button>
           <button type="button" data-tool="wall" title="Gambar tembok (T)">Tembok</button>
           <button type="button" data-tool="opening" title="Pasang pintu/jendela (B)">Bukaan</button>
           <button type="button" data-tool="walk" title="Ukur jalan keliling (U)">Ukur keliling</button>
+          <button type="button" data-tool="furniture" title="Pasang perabot (P)">Perabot</button>
         </div>
         <div class="seg" role="group" aria-label="Riwayat">
           <button type="button" data-action="undo" title="Urungkan (Ctrl+Z)" aria-label="Urungkan">↶</button>
@@ -40,7 +42,8 @@
             <hr />
             <button type="button" data-action="load-sample">Muat denah lama (perkiraan)</button>
             <button type="button" data-action="fit">Paskan tampilan denah</button>
-            <button type="button" data-action="new-plan">Denah baru (kosong)</button>
+            <button type="button" data-action="new-plan">Kosongkan denah proyek ini</button>
+            <button type="button" data-action="projects">Proyek & sandbox…</button>
             <hr />
             <button type="button" data-action="help">Petunjuk singkat</button>
           </div>

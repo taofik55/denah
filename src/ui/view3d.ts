@@ -1,12 +1,13 @@
 // Tampilan 3D (three.js): tembok berlubang bukaan, lantai, dak opsional, orbit/atas/jalan, potong tembok.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Plan, Selection } from '../model/types';
+import type { Furniture, Plan, Selection } from '../model/types';
 import type { Store } from '../model/store';
 import { V, add, dot, left, scale } from '../geometry/vec';
 import { centroid } from '../geometry/polygon';
 import { roomAtPoint, roomCenterPolygon, roomInnerPolygon, edgeWallMap } from '../geometry/rooms';
 import { WallLayout, wallLayout } from '../geometry/openings';
+import { FurnMat, furnitureBase, furnitureCorners, furnitureParts } from '../geometry/furniture';
 
 const M = 0.01; // cm → m
 /** Koordinat denah (x timur, y utara, z atas; cm) → three.js (Y atas; m). */
@@ -16,6 +17,26 @@ export type CamMode = 'orbit' | 'top' | 'walk';
 export type CutMode = 'full' | 'half' | 'low';
 const CUT_HEIGHT: Record<CutMode, number> = { full: Infinity, half: 120, low: 20 };
 const EYE = 155;
+
+/** Warna perabot (sama dengan skrip Blender). */
+export const FURN_COLORS: Record<FurnMat, [number, number?]> = {
+  kain: [0x8a9bb0],
+  bantal: [0xb7c3d1],
+  kasur: [0xf4f1ea],
+  selimut: [0x7f9ec0],
+  kayu: [0xa47c55],
+  kayuMuda: [0xc9a57c],
+  kayuGelap: [0x5d4330],
+  putih: [0xf2f2f0],
+  keramik: [0xf7f7f5],
+  dalam: [0xb8c6cf],
+  logam: [0xb5b9bd],
+  gelap: [0x3a3b3f],
+  batu: [0x55575c],
+  kaca: [0xa9d4f0, 0.35],
+  air: [0x7fb8d8, 0.6],
+  layar: [0x15171a],
+};
 
 const FLOOR_COLORS: Record<string, number> = {
   kamar: 0xd9c7a7,
@@ -167,6 +188,8 @@ export class View3D {
       slab: std(0xbfbcb6, { transparent: true, opacity: 0.85 }),
     };
     for (const [k, c] of Object.entries(FLOOR_COLORS)) this.mats[`floor_${k}`] = std(c, { side: THREE.DoubleSide });
+    for (const [k, [c, op]] of Object.entries(FURN_COLORS))
+      this.mats[`furn_${k}`] = std(c, op != null ? { transparent: true, opacity: op, roughness: 0.15 } : { roughness: k === 'logam' ? 0.35 : 0.8 });
   }
 
   // ------------------------------------------------------------ bangun scene
@@ -205,9 +228,19 @@ export class View3D {
     const plan = this.store.plan;
     const cutH = CUT_HEIGHT[this.cut];
 
-    // Tanah kavling
-    const lot = plan.lot.polygon.map(([x, y]) => ({ x, y }));
-    if (lot.length >= 3) {
+    // Tanah kavling; tanpa kavling (sandbox) → bidang tanah di sekitar rumah.
+    let lot = plan.lot.polygon.map(([x, y]) => ({ x, y }));
+    if (lot.length < 3) {
+      const b = this.bounds(plan);
+      const r = b.size / 2 + 500;
+      lot = [
+        { x: b.cx - r, y: b.cy - r },
+        { x: b.cx + r, y: b.cy - r },
+        { x: b.cx + r, y: b.cy + r },
+        { x: b.cx - r, y: b.cy + r },
+      ];
+    }
+    {
       const g = new THREE.ShapeGeometry(this.shapeOf(lot));
       g.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(g, this.mats.ground);
@@ -249,6 +282,9 @@ export class View3D {
       for (const o of L.ops) this.buildOpening(L, o, cutH);
     }
 
+    // Perabot
+    for (const f of plan.furniture) this.buildFurniture(f, furnitureBase(plan, f));
+
     // Dak
     if (this.showSlab && this.cut === 'full') {
       for (const r of plan.rooms) {
@@ -264,7 +300,7 @@ export class View3D {
       }
     }
 
-    if (!this.framed && plan.nodes.length) {
+    if (!this.framed && (plan.nodes.length || plan.furniture.length)) {
       this.frame();
       this.framed = true;
     }
@@ -320,6 +356,32 @@ export class View3D {
     }
   }
 
+  private buildFurniture(f: Furniture, base: number) {
+    const grp = new THREE.Group();
+    const sel: Selection = { kind: 'furniture', id: f.id };
+    for (const p of furnitureParts(f)) {
+      const sx = (p.max[0] - p.min[0]) * M;
+      const sy = (p.max[1] - p.min[1]) * M;
+      const sz = (p.max[2] - p.min[2]) * M;
+      let g: THREE.BufferGeometry;
+      if (p.shape === 'cyl') {
+        g = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
+        if (p.axis === 'y') g.rotateX(Math.PI / 2); // sumbu silinder ke arah dalam (y denah = Z three)
+        g.scale(sx, sz, sy); // three X = x denah, Y = z denah, Z = y denah
+      } else {
+        g = new THREE.BoxGeometry(sx, sz, sy);
+      }
+      const mat = this.mats[`furn_${p.mat}`] ?? this.mats.furn_kayu;
+      const m = new THREE.Mesh(g, mat);
+      m.userData.baseMat = mat;
+      m.position.copy(P((p.min[0] + p.max[0]) / 2, (p.min[1] + p.max[1]) / 2, (p.min[2] + p.max[2]) / 2));
+      grp.add(this.tag(m, sel));
+    }
+    grp.position.copy(P(f.x, f.y, base));
+    grp.rotation.y = (f.rotation * Math.PI) / 180;
+    this.content.add(grp);
+  }
+
   applySelection() {
     const sel = this.store.selection;
     this.content.traverse((o) => {
@@ -337,7 +399,9 @@ export class View3D {
   private bounds(plan: Plan) {
     const xs = plan.nodes.map((n) => n.x);
     const ys = plan.nodes.map((n) => n.y);
+    for (const f of plan.furniture) for (const c of furnitureCorners(f)) (xs.push(c.x), ys.push(c.y));
     if (!xs.length) for (const [x, y] of plan.lot.polygon) (xs.push(x), ys.push(y));
+    if (!xs.length) xs.push(0, 1000), ys.push(0, 800);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);

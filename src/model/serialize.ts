@@ -1,6 +1,8 @@
 // Ekspor/impor JSON (meter) + migrasi versi skema. Lihat docs/schema.md.
-import type { Opening, Plan, Pt, Room, Wall } from './types';
+import type { Furniture, Opening, Plan, Pt, Room, Wall } from './types';
 import { SCHEMA_VERSION, defaultLot, emptyPlan } from './plan';
+import { FURNITURE, clampParam, isFurnitureType } from './furniture';
+import { furnitureBase, furnitureParts, normAngle } from '../geometry/furniture';
 import { round2 } from '../geometry/vec';
 import { roomCenterPolygon, roomInnerPolygon, syncRooms } from '../geometry/rooms';
 import { polygonArea } from '../geometry/polygon';
@@ -14,6 +16,17 @@ const toCm = (v: number) => round2(v * 100);
 const ptM = (p: { x: number; y: number }): Pt => [toM(p.x), toM(p.y)];
 
 type Conv = (v: number) => number;
+
+/** Parameter perabot: hanya yang bersatuan cm yang dikonversi. */
+function convertParams(f: Furniture, conv: Conv): Record<string, number> {
+  const out: Record<string, number> = {};
+  const defs = FURNITURE[f.type]?.params ?? [];
+  for (const [k, v] of Object.entries(f.params)) {
+    const d = defs.find((q) => q.key === k);
+    out[k] = d?.unit === 'cm' ? conv(v) : v;
+  }
+  return out;
+}
 
 /** Ubah semua besaran panjang dalam plan dengan fungsi f (cm↔m). Field turunan tidak disertakan. */
 function convertLengths(p: Plan, f: Conv): Plan {
@@ -63,6 +76,21 @@ function convertLengths(p: Plan, f: Conv): Plan {
       swing: { side: o.swing.side, hinge: o.swing.hinge },
       notes: o.notes,
     })),
+    furniture: p.furniture.map((q) => ({
+      id: q.id,
+      type: q.type,
+      name: q.name,
+      x: f(q.x),
+      y: f(q.y),
+      rotation: q.rotation,
+      width: f(q.width),
+      depth: f(q.depth),
+      height: f(q.height),
+      elevation: f(q.elevation),
+      mirror: q.mirror,
+      params: convertParams(q, f),
+      notes: q.notes,
+    })),
   };
 }
 
@@ -72,6 +100,7 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
     walls: (Wall & { derived?: unknown })[];
     rooms: (Room & Record<string, unknown>)[];
     openings: (Opening & { derived?: unknown })[];
+    furniture: (Furniture & { derived?: unknown })[];
   };
   m.walls.forEach((w, i) => {
     const L = wallLayout(plan, plan.walls[i]);
@@ -96,11 +125,24 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
     const x = L.ops.find((q) => q.op.id === o.id);
     o.derived = x ? { startFromA: toM(x.s), endFromA: toM(x.e) } : null;
   });
+  m.furniture.forEach((q, i) => {
+    const src = plan.furniture[i];
+    q.derived = {
+      base: toM(furnitureBase(plan, src)),
+      parts: furnitureParts(src).map((p) => ({
+        shape: p.shape,
+        axis: p.axis,
+        min: p.min.map(toM),
+        max: p.max.map(toM),
+        material: p.mat,
+      })),
+    };
+  });
   return {
     schemaVersion: plan.schemaVersion,
     unit: 'm',
     coordinateSystem:
-      'x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Garis depan kavling: x = y / 7.5',
+      'x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Perabot: x,y = titik tengah, rotasi berlawanan jarum jam (derajat), sisi belakang di +y lokal.',
     meta: m.meta,
     settings: m.settings,
     lot: m.lot,
@@ -108,6 +150,7 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
     walls: m.walls,
     rooms: m.rooms,
     openings: m.openings,
+    furniture: m.furniture,
   };
 }
 
@@ -130,6 +173,8 @@ const MIGRATIONS: Record<number, (d: Raw) => Raw> = {
       ...(typeof o.swing === 'string' ? { swing: { side: o.swing === 'out' ? 'right' : 'left', hinge: 'A' } } : {}),
     })),
   }),
+  // v1 → v2: perabot.
+  1: (d) => ({ ...d, schemaVersion: 2, furniture: Array.isArray(d.furniture) ? d.furniture : [] }),
 };
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -192,6 +237,34 @@ function normalize(d: Raw): Plan {
         },
         notes: str(o.notes),
       })),
+    furniture: (Array.isArray(d.furniture) ? d.furniture : []).map((f: Raw) => normFurniture(f)),
+  };
+}
+
+function normFurniture(f: Raw): Furniture {
+  const type = isFurnitureType(f.type) ? f.type : 'kotak';
+  const def = FURNITURE[type];
+  const params: Record<string, number> = {};
+  // Parameter cm belum dibatasi di sini: data bisa masih dalam meter (konversi terjadi setelahnya).
+  for (const q of def.params) {
+    const v = num(f.params?.[q.key], NaN);
+    if (Number.isFinite(v)) params[q.key] = q.unit === 'cm' ? v : clampParam(q, v);
+  }
+  const pos = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d);
+  return {
+    id: str(f.id),
+    type,
+    name: str(f.name, def.label),
+    x: num(f.x, 0),
+    y: num(f.y, 0),
+    rotation: normAngle(num(f.rotation, 0)),
+    width: pos(f.width, def.w),
+    depth: pos(f.depth, def.d),
+    height: pos(f.height, def.h),
+    elevation: Math.max(0, num(f.elevation, 0)),
+    mirror: !!f.mirror,
+    params,
+    notes: str(f.notes),
   };
 }
 
@@ -209,6 +282,7 @@ export function migrate(raw: unknown): Plan {
   // Field turunan tidak dipakai saat impor.
   for (const w of d.walls ?? []) delete w.derived;
   for (const o of d.openings ?? []) delete o.derived;
+  for (const f of d.furniture ?? []) delete f.derived;
   for (const r of d.rooms ?? []) {
     delete r.polygon;
     delete r.area;

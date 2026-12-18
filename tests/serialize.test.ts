@@ -81,7 +81,8 @@ describe('ekspor → impor', () => {
       openings: [{ id: 'o1', wallId: 'w1', type: 'pintu', offset: 20, width: 80, sill: 0, head: 210, leaves: 1, swing: 'in' }],
     };
     const plan = migrate(old);
-    expect(plan.schemaVersion).toBe(1);
+    expect(plan.schemaVersion).toBe(2);
+    expect(plan.furniture).toEqual([]);
     expect(plan.walls.every((w) => w.kind === 'wall')).toBe(true);
     expect(plan.openings[0].swing).toEqual({ side: 'left', hinge: 'A' });
     expect(plan.rooms).toHaveLength(1);

@@ -115,7 +115,8 @@ class TestBlenderImport(unittest.TestCase):
         self.assertEqual(summary["Lantai"], 1)
         self.assertEqual(summary["Struktur"], 5)  # 4 tembok + dak
         self.assertGreaterEqual(summary["Pintu_Jendela"], 4 + 3 + 1)  # kusen ×4, kaca ×3, daun ×1
-        objs = self.bpy.data.objects.values()
+        self.assertEqual(summary["Perabot"], 2)  # kasur + lemari
+        objs = [o for o in self.bpy.data.objects.values() if "Perabot_" not in o.name]
         xs = [v[0] for o in objs for v in o.data.verts]
         self.assertAlmostEqual(min(xs), 10 + 1.495, places=3)  # muka luar tembok barat 1,50 m (+ kusen 5 mm) + offset 10 m
 
@@ -135,6 +136,33 @@ class TestBlenderImport(unittest.TestCase):
         walls = [o for o in objs if o["name"].startswith("Tembok_")]
         # Tembok berjendela: 2 potongan penuh + bawah ambang + atas ambang = 4 balok × 6 muka
         self.assertTrue(any(len(o["mesh"].faces) == 24 for o in walls))
+
+    def test_perabot(self):
+        with open(os.path.join(ROOT, "docs", "contoh_room2.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        self.bi.build_from_json(os.path.join(ROOT, "docs", "contoh_room2.json"), offset=(10, 0, 0))
+        objs = {o.name: o for o in self.bpy.data.objects.values() if "Perabot_" in o.name}
+        self.assertEqual(len(objs), 2)
+        kasur = next(o for n, o in objs.items() if "Kasur" in n)
+        src = next(f for f in data["furniture"] if f["type"] == "kasur")
+        # Origin di titik tengah tapak (+ offset), mesh lokal di dalam kotak lebar × dalam.
+        self.assertAlmostEqual(kasur.location[0], 10 + src["x"], places=6)
+        self.assertAlmostEqual(kasur.location[1], src["y"], places=6)
+        xs = [v[0] for v in kasur.data.verts]
+        ys = [v[1] for v in kasur.data.verts]
+        self.assertAlmostEqual(min(xs), -src["width"] / 2, places=4)
+        self.assertAlmostEqual(max(ys), src["depth"] / 2, places=4)
+        self.assertGreater(len(kasur.data.materials), 1)  # rangka, kasur, bantal, …
+        lemari = next(o for n, o in objs.items() if "Lemari" in n)
+        self.assertAlmostEqual(lemari.rotation_euler[2], math.pi, places=6)
+
+    def test_silinder(self):
+        pts, faces = self.bi.local_cyl((-1, -2, 0), (1, 2, 3), "z", seg=16)
+        self.assertEqual(len(pts), 32)
+        self.assertAlmostEqual(max(p[1] for p in pts), 2)
+        pts, faces = self.bi.local_cyl((-1, 0, 0), (1, 0.5, 2), "y", seg=16)
+        self.assertAlmostEqual(min(p[1] for p in pts), 0)
+        self.assertAlmostEqual(max(p[2] for p in pts), 2)
 
     def test_tolak_cm(self):
         with self.assertRaises(ValueError):

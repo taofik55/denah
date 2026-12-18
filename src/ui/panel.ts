@@ -1,12 +1,15 @@
 // Panel properti: ringkasan denah, ruangan, tembok, titik, bukaan.
-import type { Opening, OpeningType, Plan, Room, RoomType, Wall } from '../model/types';
+import type { Furniture, FurnitureType, Opening, OpeningType, Plan, Room, RoomType, Wall } from '../model/types';
+import type { ProjectKind } from '../model/projects';
+import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, paramValue } from '../model/furniture';
+import { getFurniture, normAngle, updateFurniture } from '../geometry/furniture';
 import type { Store } from '../model/store';
 import type { Editor2D } from './editor2d';
 import type { WalkPanel } from './walkPanel';
 import { OPENING_TYPES, OPENING_TYPE_LIST, ROOM_TYPES, fmtArea, fmtCm } from '../model/plan';
 import { V, left, lerp, norm, round2, sub } from '../geometry/vec';
 import { perimeter, polygonArea } from '../geometry/polygon';
-import { quadDiagonalsCompass, roomEdges, roomInnerPolygon, roomsOfWall, wallHeightInfo } from '../geometry/rooms';
+import { quadDiagonalsCompass, roomAtPoint, roomEdges, roomInnerPolygon, roomsOfWall, wallHeightInfo } from '../geometry/rooms';
 import { placeOpeningAt, updateOpening } from '../geometry/openings';
 import {
   deleteNode,
@@ -25,6 +28,7 @@ import {
   weld,
 } from '../geometry/walls';
 import { esc, toast } from './dialogs';
+import { newId } from '../model/ids';
 
 const numIn = (f: string, v: number | null | undefined, ph = '') =>
   `<input type="number" inputmode="decimal" step="any" data-f="${f}" value="${v == null ? '' : round2(v)}" placeholder="${esc(ph)}" />`;
@@ -49,6 +53,7 @@ export function deleteSelection(store: Store): void {
     if (s.kind === 'wall') deleteWall(p, s.id);
     else if (s.kind === 'node') deleteNode(p, s.id);
     else if (s.kind === 'opening') p.openings = p.openings.filter((o) => o.id !== s.id);
+    else if (s.kind === 'furniture') p.furniture = p.furniture.filter((f) => f.id !== s.id);
     else if (s.kind === 'room') return 'Ruangan terbentuk dari tembok. Hapus temboknya untuk menghapus ruangan.';
   });
   store.select(null);
@@ -57,7 +62,13 @@ export function deleteSelection(store: Store): void {
 export class Panel {
   private handlers = new Map<string, (v: string, el: HTMLElement) => void>();
 
-  constructor(private el: HTMLElement, private store: Store, private editor: Editor2D, private walk: WalkPanel) {
+  constructor(
+    private el: HTMLElement,
+    private store: Store,
+    private editor: Editor2D,
+    private walk: WalkPanel,
+    private ctx: { kind: () => ProjectKind },
+  ) {
     store.subscribe(() => this.render());
     el.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
@@ -109,6 +120,10 @@ export class Panel {
       const o = getOpening(plan, s.id);
       if (o) return this.renderOpening(plan, o);
     }
+    if (s?.kind === 'furniture') {
+      const f = getFurniture(plan, s.id);
+      if (f) return this.renderFurniture(plan, f);
+    }
     this.renderOverview(plan);
   }
 
@@ -125,13 +140,40 @@ export class Panel {
           <span>${r.measured ? '✓ ' : ''}${esc(r.name)}</span><span class="muted">${fmtArea(a)} m²</span></button>`;
       })
       .join('');
-    const lot = plan.lot.polygon
+    const sandbox = this.ctx.kind() === 'sandbox';
+    const lp = plan.lot.polygon;
+    const lot = lp
       .map(
         ([x, y], i) =>
           `<div class="row lot-row"><span class="idx">${i + 1}</span>
           <label class="mini">x <input type="number" inputmode="decimal" step="any" data-f="lotx" data-i="${i}" value="${round2(x)}"/></label>
-          <label class="mini">y <input type="number" inputmode="decimal" step="any" data-f="loty" data-i="${i}" value="${round2(y)}"/></label></div>`,
+          <label class="mini">y <input type="number" inputmode="decimal" step="any" data-f="loty" data-i="${i}" value="${round2(y)}"/></label>
+          ${sandbox && lp.length > 3 ? `<button type="button" class="icon" data-a="lotdel" data-v="${i}" aria-label="Hapus titik ${i + 1}">×</button>` : ''}</div>`,
       )
+      .join('');
+    const xs = lp.map((p) => p[0]);
+    const ys = lp.map((p) => p[1]);
+    const lotW = xs.length ? Math.max(...xs) - Math.min(...xs) : 1000;
+    const lotD = ys.length ? Math.max(...ys) - Math.min(...ys) : 800;
+    const lotHtml = sandbox
+      ? `<p class="hint">${lp.length >= 3 ? `Kavling ${lp.length} titik.` : 'Tanpa kavling: gambar bebas di mana saja.'} Buat persegi panjang cepat, atau ubah titik satu per satu.</p>
+        <div class="row">
+          ${field('Lebar x (cm)', numIn('lotw', lotW))}
+          ${field('Dalam y (cm)', numIn('lotd', lotD))}
+        </div>
+        <div class="row">
+          <button type="button" data-a="lotrect">Pakai persegi panjang</button>
+          ${lp.length ? '<button type="button" data-a="lotnone">Tanpa kavling</button>' : ''}
+        </div>
+        ${lot}
+        ${lp.length >= 3 ? '<div class="row"><button type="button" data-a="lotadd">+ Titik kavling</button></div>' : ''}`
+      : `<p class="hint">Garis depan miring x = y / 7,5. Ubah titik 2–3 setelah tembok timur diukur.</p>${lot}`;
+    const furnRows = plan.furniture
+      .map((f) => {
+        const r = roomAtPoint(plan, f);
+        return `<button type="button" class="list-item" data-a="furn" data-v="${f.id}">
+          <span>${esc(f.name)}</span><span class="muted">${fmtCm(f.width)}×${fmtCm(f.depth)}${r ? ` · ${esc(r.name)}` : ''}</span></button>`;
+      })
       .join('');
     this.el.innerHTML = `
       <h2>Denah</h2>
@@ -140,6 +182,10 @@ export class Panel {
         <b>${done} dari ${total}</b> ruangan sudah diukur
       </div>
       <div class="list">${rows || '<p class="hint">Belum ada ruangan. Gambar tembok, pakai <b>Ukur keliling</b>, atau muat denah lama dari menu <b>Data</b>.</p>'}</div>
+      <details ${plan.furniture.length ? 'open' : ''}>
+        <summary>Perabot (${plan.furniture.length})</summary>
+        <div class="list">${furnRows || '<p class="hint">Belum ada. Pakai alat <b>Perabot</b> lalu ketuk denah.</p>'}</div>
+      </details>
       <details>
         <summary>Pengaturan</summary>
         ${field('Tinggi plafon default (cm)', numIn('ceil', plan.settings.defaultCeilingHeight))}
@@ -149,10 +195,34 @@ export class Panel {
       </details>
       <details>
         <summary>Kavling (cm)</summary>
-        <p class="hint">Garis depan miring x = y / 7,5. Ubah titik 2–3 setelah tembok timur diukur.</p>
-        ${lot}
+        ${lotHtml}
       </details>`;
     this.click('room', (id) => this.store.select({ kind: 'room', id }));
+    this.click('furn', (id) => this.store.select({ kind: 'furniture', id }));
+    this.click('lotrect', () => {
+      const w = parseNum(this.el.querySelector<HTMLInputElement>('[data-f="lotw"]')?.value ?? '');
+      const d = parseNum(this.el.querySelector<HTMLInputElement>('[data-f="lotd"]')?.value ?? '');
+      if (!(w != null && d != null && w > 0 && d > 0)) return toast('Isi lebar dan dalam kavling.', 'warn');
+      const x0 = xs.length ? Math.min(...xs) : 0;
+      const y0 = ys.length ? Math.min(...ys) : 0;
+      this.commit((p) => {
+        p.lot.polygon = [
+          [x0, y0],
+          [x0 + w, y0],
+          [x0 + w, y0 + d],
+          [x0, y0 + d],
+        ];
+      });
+    });
+    this.click('lotnone', () => this.commit((p) => void (p.lot.polygon = [])));
+    this.click('lotdel', (v) => this.commit((p) => void p.lot.polygon.splice(Number(v), 1)));
+    this.click('lotadd', () =>
+      this.commit((p) => {
+        const a = p.lot.polygon[p.lot.polygon.length - 1];
+        const b = p.lot.polygon[0];
+        p.lot.polygon.push([round2((a[0] + b[0]) / 2), round2((a[1] + b[1]) / 2)]);
+      }),
+    );
     this.on('ceil', (v) => this.commit((p) => void (p.settings.defaultCeilingHeight = parseNum(v) ?? p.settings.defaultCeilingHeight)));
     this.on('slab', (v) => this.commit((p) => void (p.settings.slabThickness = parseNum(v) ?? p.settings.slabThickness)));
     this.on('wt', (v) => {
@@ -431,6 +501,138 @@ export class Panel {
       this.commit((p) => void (p.openings = p.openings.filter((x) => x.id !== o.id)));
       this.store.select(null);
     });
+  }
+
+  // ------------------------------------------------------------ perabot
+
+  private renderFurniture(plan: Plan, f: Furniture) {
+    const def = FURNITURE[f.type];
+    const room = roomAtPoint(plan, f);
+    const typeOpts = FURNITURE_GROUPS.map((g) => {
+      const items = FURNITURE_TYPE_LIST.filter((t) => FURNITURE[t].group === g);
+      return items.length
+        ? `<optgroup label="${esc(g)}">${items.map((t) => `<option value="${t}" ${t === f.type ? 'selected' : ''}>${esc(FURNITURE[t].label)}</option>`).join('')}</optgroup>`
+        : '';
+    }).join('');
+    const presets = def.presets?.length
+      ? `<div class="chips">${def.presets
+          .map((p, i) => `<button type="button" data-a="preset" data-v="${i}" class="${p.w === f.width && p.d === f.depth && (p.h == null || p.h === f.height) ? 'on' : ''}">${esc(p.label)}</button>`)
+          .join('')}</div>`
+      : '';
+    const params = def.params
+      .map((q) => {
+        const v = paramValue(f.type, f.params, q.key);
+        if (q.options)
+          return field(
+            esc(q.label),
+            `<select data-f="p:${q.key}">${q.options.map((o) => `<option value="${o.v}" ${o.v === v ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`,
+          );
+        return field(`${esc(q.label)}${q.unit === 'cm' ? ' (cm)' : ''}`, numIn(`p:${q.key}`, v));
+      })
+      .join('');
+    const mirror = def.mirrorLabels
+      ? `<div class="seg">
+          <button type="button" data-a="mirror" data-v="0" class="${!f.mirror ? 'on' : ''}">${esc(def.mirrorLabels[0])}</button>
+          <button type="button" data-a="mirror" data-v="1" class="${f.mirror ? 'on' : ''}">${esc(def.mirrorLabels[1])}</button>
+        </div>`
+      : '';
+    this.el.innerHTML = `
+      <h2>${esc(def.label)}</h2>
+      ${field('Jenis', `<select data-f="ftype">${typeOpts}</select>`)}
+      ${field('Nama', `<input type="text" data-f="fname" value="${esc(f.name)}" />`)}
+      <h3>Ukuran (cm)</h3>
+      ${presets}
+      <div class="row three">
+        ${field('Lebar', numIn('fw', f.width))}
+        ${field('Dalam', numIn('fd', f.depth))}
+        ${field('Tinggi', numIn('fh', f.height))}
+      </div>
+      ${field('Tinggi dari lantai (cm)', numIn('felev', f.elevation))}
+      ${params}
+      ${mirror}
+      <h3>Posisi</h3>
+      <div class="row">
+        ${field('x tengah (cm)', numIn('fx', f.x))}
+        ${field('y tengah (cm)', numIn('fy', f.y))}
+      </div>
+      <div class="field"><span>Rotasi (°)</span>
+        <div class="row">
+          <button type="button" data-a="rot" data-v="90" aria-label="Putar 90° berlawanan jarum jam">⟲ 90°</button>
+          ${numIn('frot', f.rotation)}
+          <button type="button" data-a="rot" data-v="-90" aria-label="Putar 90° searah jarum jam">⟳ 90°</button>
+        </div>
+      </div>
+      <p class="hint">${room ? `Di ${esc(room.name)}.` : 'Di luar ruangan.'} Lebar = sisi depan, dalam = depan ke belakang. Segitiga kecil menandai sisi depan. Tombol R memutar 90°.</p>
+      ${field('Catatan', `<textarea data-f="fnotes" rows="2">${esc(f.notes)}</textarea>`)}
+      <div class="row">
+        <button type="button" data-a="dup">Gandakan</button>
+        <button type="button" class="danger" data-a="fdel">Hapus</button>
+        <button type="button" data-a="close">Selesai</button>
+      </div>`;
+    const upd = (patch: Partial<Furniture>) =>
+      this.commit((p) => {
+        const err = updateFurniture(p, f.id, patch);
+        if (err) return err;
+        // Posisi yang diketik manual dihormati; perubahan ukuran/rotasi didorong keluar dari tembok.
+        if (!('x' in patch || 'y' in patch)) this.editor.fitFurniture(p, f.id);
+      });
+    this.on('ftype', (v) => {
+      const t = v as FurnitureType;
+      const nd = FURNITURE[t];
+      this.commit((p) => {
+        const q = getFurniture(p, f.id)!;
+        const params: Record<string, number> = {};
+        for (const d of nd.params) params[d.key] = d.def;
+        Object.assign(q, {
+          type: t,
+          name: q.name === def.label ? nd.label : q.name,
+          width: nd.w,
+          depth: nd.d,
+          height: nd.h,
+          elevation: nd.elevation ?? 0,
+          mirror: false,
+          params,
+        });
+        this.editor.fitFurniture(p, f.id);
+      });
+    });
+    this.on('fname', (v) => upd({ name: v.trim() || f.name }));
+    const num = (k: 'width' | 'depth' | 'height' | 'elevation' | 'x' | 'y' | 'rotation') => (v: string) => {
+      const n = parseNum(v);
+      if (n == null) return this.render();
+      upd({ [k]: n } as Partial<Furniture>);
+    };
+    this.on('fw', num('width'));
+    this.on('fd', num('depth'));
+    this.on('fh', num('height'));
+    this.on('felev', num('elevation'));
+    this.on('fx', num('x'));
+    this.on('fy', num('y'));
+    this.on('frot', num('rotation'));
+    for (const q of def.params) {
+      this.on(`p:${q.key}`, (v) => {
+        const n = parseNum(v);
+        if (n == null) return this.render();
+        upd({ params: { [q.key]: n } });
+      });
+    }
+    this.click('preset', (v) => {
+      const p = def.presets![Number(v)];
+      upd({ width: p.w, depth: p.d, ...(p.h != null ? { height: p.h } : {}) });
+    });
+    this.click('mirror', (v) => upd({ mirror: v === '1' }));
+    this.click('rot', (v) => upd({ rotation: normAngle(f.rotation + Number(v)) }));
+    this.on('fnotes', (v) => upd({ notes: v }));
+    this.click('dup', () => {
+      const copy: Furniture = { ...JSON.parse(JSON.stringify(f)), id: newId('f'), x: f.x + 20, y: f.y - 20 };
+      this.commit((p) => void p.furniture.push(copy));
+      this.store.select({ kind: 'furniture', id: copy.id });
+    });
+    this.click('fdel', () => {
+      this.commit((p) => void (p.furniture = p.furniture.filter((x) => x.id !== f.id)));
+      this.store.select(null);
+    });
+    this.click('close', () => this.store.select(null));
   }
 }
 

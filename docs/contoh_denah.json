@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "unit": "m",
-  "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Garis depan kavling: x = y / 7.5",
+  "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Perabot: x,y = titik tengah, rotasi berlawanan jarum jam (derajat), sisi belakang di +y lokal.",
   "meta": {
     "name": "Rumah Tanjungsari",
-    "created": "2026-12-17T04:54:31.298Z",
-    "updated": "2026-12-17T04:54:31.298Z",
+    "created": "2026-12-18T03:27:17.411Z",
+    "updated": "2026-12-18T03:27:17.411Z",
     "notes": "Denah lama (perkiraan) dari catatan awal. Tinggi lantai ke bawah dak ±320 cm, dak ±12 cm. Keramik lantai 40×40 cm (berguna untuk cek ukuran)."
   },
   "settings": {
@@ -35,131 +35,131 @@
   },
   "nodes": [
     {
-      "id": "n_iqvje501",
+      "id": "n_4yko9i01",
       "x": 0.0067,
       "y": 0.05
     },
     {
-      "id": "n_6d44ri02",
+      "id": "n_p0ih2s02",
       "x": 12.84,
       "y": 0.05
     },
     {
-      "id": "n_s1yusr04",
+      "id": "n_s6l87304",
       "x": 1.0173,
       "y": 7.63
     },
     {
-      "id": "n_wbhn9005",
+      "id": "n_xu30wg05",
       "x": 12.84,
       "y": 7.63
     },
     {
-      "id": "n_iqnhfz08",
+      "id": "n_6an4ha08",
       "x": 0.412,
       "y": 3.09
     },
     {
-      "id": "n_l1c0t00b",
+      "id": "n_5z6bkw0b",
       "x": 1.55,
       "y": 3.09
     },
     {
-      "id": "n_rf2ncj0d",
+      "id": "n_dvw1mi0d",
       "x": 4.57,
       "y": 3.09
     },
     {
-      "id": "n_brggdn0f",
+      "id": "n_kid4ve0f",
       "x": 1.55,
       "y": 0.05
     },
     {
-      "id": "n_qymbqo0h",
+      "id": "n_ejqls30h",
       "x": 4.57,
       "y": 0.05
     },
     {
-      "id": "n_o6g5ed0i",
+      "id": "n_zqzbwv0i",
       "x": 4.57,
       "y": 3.88
     },
     {
-      "id": "n_i3feft0k",
+      "id": "n_9dye1h0k",
       "x": 4.57,
       "y": 7.63
     },
     {
-      "id": "n_4g8us90m",
+      "id": "n_1eillc0m",
       "x": 12.84,
       "y": 3.88
     },
     {
-      "id": "n_9l01qc0o",
+      "id": "n_081gml0o",
       "x": 9.74,
       "y": 0.05
     },
     {
-      "id": "n_sd3gk90p",
+      "id": "n_hm48qp0p",
       "x": 9.74,
       "y": 3.88
     },
     {
-      "id": "n_vkzccd0r",
+      "id": "n_yfohuy0r",
       "x": 5.55,
       "y": 3.88
     },
     {
-      "id": "n_lpqs8v0s",
+      "id": "n_tbbbfr0s",
       "x": 5.55,
       "y": 7.63
     },
     {
-      "id": "n_hm97oq0u",
+      "id": "n_6yjhw40u",
       "x": 8.12,
       "y": 3.88
     },
     {
-      "id": "n_fde44h0v",
+      "id": "n_sjqbit0v",
       "x": 8.12,
       "y": 7.63
     },
     {
-      "id": "n_d529ki0x",
+      "id": "n_cl3dm20x",
       "x": 11.22,
       "y": 3.88
     },
     {
-      "id": "n_vdmqkw0y",
+      "id": "n_a10sqk0y",
       "x": 11.22,
       "y": 7.63
     },
     {
-      "id": "n_ggardz10",
+      "id": "n_0gbxlg10",
       "x": 8.12,
       "y": 6.61
     },
     {
-      "id": "n_wqzw7y11",
+      "id": "n_rtdhk511",
       "x": 11.22,
       "y": 6.61
     },
     {
-      "id": "n_jceckm13",
+      "id": "n_mzn6rm13",
       "x": 11.22,
       "y": 5.75
     },
     {
-      "id": "n_kck1gw14",
+      "id": "n_7mey4u14",
       "x": 12.84,
       "y": 5.75
     }
   ],
   "walls": [
     {
-      "id": "w_kzzc3503",
-      "nodeA": "n_iqvje501",
-      "nodeB": "n_brggdn0f",
+      "id": "w_t4vr1x03",
+      "nodeA": "n_4yko9i01",
+      "nodeB": "n_kid4ve0f",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -181,9 +181,9 @@
       }
     },
     {
-      "id": "w_ycuppl06",
-      "nodeA": "n_s1yusr04",
-      "nodeB": "n_i3feft0k",
+      "id": "w_u09rg506",
+      "nodeA": "n_s6l87304",
+      "nodeB": "n_9dye1h0k",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -205,9 +205,9 @@
       }
     },
     {
-      "id": "w_3ykclo07",
-      "nodeA": "n_6d44ri02",
-      "nodeB": "n_4g8us90m",
+      "id": "w_1f8hj307",
+      "nodeA": "n_p0ih2s02",
+      "nodeB": "n_1eillc0m",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -247,9 +247,9 @@
       }
     },
     {
-      "id": "w_mtqg7609",
-      "nodeA": "n_iqvje501",
-      "nodeB": "n_iqnhfz08",
+      "id": "w_3sbzj109",
+      "nodeA": "n_4yko9i01",
+      "nodeB": "n_6an4ha08",
       "thickness": 0.1,
       "height": 1,
       "kind": "wall",
@@ -271,9 +271,9 @@
       }
     },
     {
-      "id": "w_rpjhwt0a",
-      "nodeA": "n_iqnhfz08",
-      "nodeB": "n_s1yusr04",
+      "id": "w_g5hdtn0a",
+      "nodeA": "n_6an4ha08",
+      "nodeB": "n_s6l87304",
       "thickness": 0,
       "height": null,
       "kind": "separator",
@@ -295,9 +295,9 @@
       }
     },
     {
-      "id": "w_rldtkn0c",
-      "nodeA": "n_iqnhfz08",
-      "nodeB": "n_l1c0t00b",
+      "id": "w_tralg70c",
+      "nodeA": "n_6an4ha08",
+      "nodeB": "n_5z6bkw0b",
       "thickness": 0,
       "height": null,
       "kind": "separator",
@@ -319,9 +319,9 @@
       }
     },
     {
-      "id": "w_kf3o8k0e",
-      "nodeA": "n_l1c0t00b",
-      "nodeB": "n_rf2ncj0d",
+      "id": "w_3ln2mq0e",
+      "nodeA": "n_5z6bkw0b",
+      "nodeB": "n_dvw1mi0d",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -343,9 +343,9 @@
       }
     },
     {
-      "id": "w_5fey0s0g",
-      "nodeA": "n_brggdn0f",
-      "nodeB": "n_l1c0t00b",
+      "id": "w_w1w6ri0g",
+      "nodeA": "n_kid4ve0f",
+      "nodeB": "n_5z6bkw0b",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -367,9 +367,9 @@
       }
     },
     {
-      "id": "w_202prw0j",
-      "nodeA": "n_qymbqo0h",
-      "nodeB": "n_rf2ncj0d",
+      "id": "w_jhkjir0j",
+      "nodeA": "n_ejqls30h",
+      "nodeB": "n_dvw1mi0d",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -391,9 +391,9 @@
       }
     },
     {
-      "id": "w_4ojtb80l",
-      "nodeA": "n_o6g5ed0i",
-      "nodeB": "n_i3feft0k",
+      "id": "w_jisb4u0l",
+      "nodeA": "n_zqzbwv0i",
+      "nodeB": "n_9dye1h0k",
       "thickness": 0,
       "height": null,
       "kind": "separator",
@@ -415,9 +415,9 @@
       }
     },
     {
-      "id": "w_ftozlk0n",
-      "nodeA": "n_o6g5ed0i",
-      "nodeB": "n_vkzccd0r",
+      "id": "w_c8v6sj0n",
+      "nodeA": "n_zqzbwv0i",
+      "nodeB": "n_yfohuy0r",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -439,9 +439,9 @@
       }
     },
     {
-      "id": "w_rl5a620q",
-      "nodeA": "n_9l01qc0o",
-      "nodeB": "n_sd3gk90p",
+      "id": "w_dshhr20q",
+      "nodeA": "n_081gml0o",
+      "nodeB": "n_hm48qp0p",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -463,9 +463,9 @@
       }
     },
     {
-      "id": "w_0m6uc10t",
-      "nodeA": "n_vkzccd0r",
-      "nodeB": "n_lpqs8v0s",
+      "id": "w_pnt19o0t",
+      "nodeA": "n_yfohuy0r",
+      "nodeB": "n_tbbbfr0s",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -487,9 +487,9 @@
       }
     },
     {
-      "id": "w_c6xwva0w",
-      "nodeA": "n_hm97oq0u",
-      "nodeB": "n_ggardz10",
+      "id": "w_0ee58d0w",
+      "nodeA": "n_6yjhw40u",
+      "nodeB": "n_0gbxlg10",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -511,9 +511,9 @@
       }
     },
     {
-      "id": "w_mmsu8t0z",
-      "nodeA": "n_d529ki0x",
-      "nodeB": "n_jceckm13",
+      "id": "w_uriiu60z",
+      "nodeA": "n_cl3dm20x",
+      "nodeB": "n_mzn6rm13",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -535,9 +535,9 @@
       }
     },
     {
-      "id": "w_9iukiz12",
-      "nodeA": "n_ggardz10",
-      "nodeB": "n_wqzw7y11",
+      "id": "w_j094n712",
+      "nodeA": "n_0gbxlg10",
+      "nodeB": "n_rtdhk511",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -559,9 +559,9 @@
       }
     },
     {
-      "id": "w_wtf8i915",
-      "nodeA": "n_jceckm13",
-      "nodeB": "n_kck1gw14",
+      "id": "w_yu9zaf15",
+      "nodeA": "n_mzn6rm13",
+      "nodeB": "n_7mey4u14",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -583,9 +583,9 @@
       }
     },
     {
-      "id": "w_1af1ql16",
-      "nodeA": "n_rf2ncj0d",
-      "nodeB": "n_o6g5ed0i",
+      "id": "w_voczx916",
+      "nodeA": "n_dvw1mi0d",
+      "nodeB": "n_zqzbwv0i",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -607,9 +607,9 @@
       }
     },
     {
-      "id": "w_1dtkeo17",
-      "nodeA": "n_brggdn0f",
-      "nodeB": "n_qymbqo0h",
+      "id": "w_103edg17",
+      "nodeA": "n_kid4ve0f",
+      "nodeB": "n_ejqls30h",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -631,9 +631,9 @@
       }
     },
     {
-      "id": "w_0s6s0a18",
-      "nodeA": "n_qymbqo0h",
-      "nodeB": "n_9l01qc0o",
+      "id": "w_e0skkq18",
+      "nodeA": "n_ejqls30h",
+      "nodeB": "n_081gml0o",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -655,9 +655,9 @@
       }
     },
     {
-      "id": "w_lo0hvv19",
-      "nodeA": "n_i3feft0k",
-      "nodeB": "n_lpqs8v0s",
+      "id": "w_vddzel19",
+      "nodeA": "n_9dye1h0k",
+      "nodeB": "n_tbbbfr0s",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -679,9 +679,9 @@
       }
     },
     {
-      "id": "w_kjcyjy1a",
-      "nodeA": "n_4g8us90m",
-      "nodeB": "n_kck1gw14",
+      "id": "w_6g9qtv1a",
+      "nodeA": "n_1eillc0m",
+      "nodeB": "n_7mey4u14",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -703,9 +703,9 @@
       }
     },
     {
-      "id": "w_9ggi471b",
-      "nodeA": "n_9l01qc0o",
-      "nodeB": "n_6d44ri02",
+      "id": "w_amlllo1b",
+      "nodeA": "n_081gml0o",
+      "nodeB": "n_p0ih2s02",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -727,9 +727,9 @@
       }
     },
     {
-      "id": "w_8wlumj1c",
-      "nodeA": "n_sd3gk90p",
-      "nodeB": "n_d529ki0x",
+      "id": "w_fhlbus1c",
+      "nodeA": "n_hm48qp0p",
+      "nodeB": "n_cl3dm20x",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -751,9 +751,9 @@
       }
     },
     {
-      "id": "w_q8tkfd1d",
-      "nodeA": "n_vkzccd0r",
-      "nodeB": "n_hm97oq0u",
+      "id": "w_nkwarb1d",
+      "nodeA": "n_yfohuy0r",
+      "nodeB": "n_6yjhw40u",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -775,9 +775,9 @@
       }
     },
     {
-      "id": "w_x6k9eu1e",
-      "nodeA": "n_lpqs8v0s",
-      "nodeB": "n_fde44h0v",
+      "id": "w_vi8mdr1e",
+      "nodeA": "n_tbbbfr0s",
+      "nodeB": "n_sjqbit0v",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -799,9 +799,9 @@
       }
     },
     {
-      "id": "w_g6oexz1f",
-      "nodeA": "n_hm97oq0u",
-      "nodeB": "n_sd3gk90p",
+      "id": "w_kbghrf1f",
+      "nodeA": "n_6yjhw40u",
+      "nodeB": "n_hm48qp0p",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -823,9 +823,9 @@
       }
     },
     {
-      "id": "w_dp4e061g",
-      "nodeA": "n_fde44h0v",
-      "nodeB": "n_vdmqkw0y",
+      "id": "w_2xexke1g",
+      "nodeA": "n_sjqbit0v",
+      "nodeB": "n_a10sqk0y",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -847,9 +847,9 @@
       }
     },
     {
-      "id": "w_tl1dcg1h",
-      "nodeA": "n_d529ki0x",
-      "nodeB": "n_4g8us90m",
+      "id": "w_8tnggr1h",
+      "nodeA": "n_cl3dm20x",
+      "nodeB": "n_1eillc0m",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -871,9 +871,9 @@
       }
     },
     {
-      "id": "w_zf5v751i",
-      "nodeA": "n_vdmqkw0y",
-      "nodeB": "n_wbhn9005",
+      "id": "w_u2h6ac1i",
+      "nodeA": "n_a10sqk0y",
+      "nodeB": "n_xu30wg05",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -895,9 +895,9 @@
       }
     },
     {
-      "id": "w_y1xnu61j",
-      "nodeA": "n_ggardz10",
-      "nodeB": "n_fde44h0v",
+      "id": "w_n9kehd1j",
+      "nodeA": "n_0gbxlg10",
+      "nodeB": "n_sjqbit0v",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -919,9 +919,9 @@
       }
     },
     {
-      "id": "w_5m6gtk1k",
-      "nodeA": "n_wqzw7y11",
-      "nodeB": "n_vdmqkw0y",
+      "id": "w_mifvx51k",
+      "nodeA": "n_rtdhk511",
+      "nodeB": "n_a10sqk0y",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -943,9 +943,9 @@
       }
     },
     {
-      "id": "w_hng8dy1l",
-      "nodeA": "n_jceckm13",
-      "nodeB": "n_wqzw7y11",
+      "id": "w_me71k51l",
+      "nodeA": "n_mzn6rm13",
+      "nodeB": "n_rtdhk511",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -967,9 +967,9 @@
       }
     },
     {
-      "id": "w_1hfbk11m",
-      "nodeA": "n_kck1gw14",
-      "nodeB": "n_wbhn9005",
+      "id": "w_c4hci01m",
+      "nodeA": "n_7mey4u14",
+      "nodeB": "n_xu30wg05",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -993,14 +993,14 @@
   ],
   "rooms": [
     {
-      "id": "r_msi2im1n",
+      "id": "r_2nqppy1n",
       "name": "Teras depan",
       "type": "luar",
       "nodeIds": [
-        "n_iqvje501",
-        "n_brggdn0f",
-        "n_l1c0t00b",
-        "n_iqnhfz08"
+        "n_4yko9i01",
+        "n_kid4ve0f",
+        "n_5z6bkw0b",
+        "n_6an4ha08"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1048,14 +1048,14 @@
       }
     },
     {
-      "id": "r_l7oa4s1o",
+      "id": "r_p11wvw1o",
       "name": "Room 2 (kamar depan)",
       "type": "kamar",
       "nodeIds": [
-        "n_brggdn0f",
-        "n_qymbqo0h",
-        "n_rf2ncj0d",
-        "n_l1c0t00b"
+        "n_kid4ve0f",
+        "n_ejqls30h",
+        "n_dvw1mi0d",
+        "n_5z6bkw0b"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1103,16 +1103,16 @@
       }
     },
     {
-      "id": "r_yysyl81p",
+      "id": "r_z5q2m41p",
       "name": "Carport",
       "type": "luar",
       "nodeIds": [
-        "n_s1yusr04",
-        "n_iqnhfz08",
-        "n_l1c0t00b",
-        "n_rf2ncj0d",
-        "n_o6g5ed0i",
-        "n_i3feft0k"
+        "n_s6l87304",
+        "n_6an4ha08",
+        "n_5z6bkw0b",
+        "n_dvw1mi0d",
+        "n_zqzbwv0i",
+        "n_9dye1h0k"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1176,14 +1176,14 @@
       }
     },
     {
-      "id": "r_mqc4y51q",
+      "id": "r_t9wd1a1q",
       "name": "Patio (samping carport)",
       "type": "luar",
       "nodeIds": [
-        "n_i3feft0k",
-        "n_o6g5ed0i",
-        "n_vkzccd0r",
-        "n_lpqs8v0s"
+        "n_9dye1h0k",
+        "n_zqzbwv0i",
+        "n_yfohuy0r",
+        "n_tbbbfr0s"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1231,15 +1231,15 @@
       }
     },
     {
-      "id": "r_11u3za1r",
+      "id": "r_xqyh3c1r",
       "name": "Room 7 (kamar utama)",
       "type": "kamar",
       "nodeIds": [
-        "n_6d44ri02",
-        "n_4g8us90m",
-        "n_d529ki0x",
-        "n_sd3gk90p",
-        "n_9l01qc0o"
+        "n_p0ih2s02",
+        "n_1eillc0m",
+        "n_cl3dm20x",
+        "n_hm48qp0p",
+        "n_081gml0o"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1295,14 +1295,14 @@
       }
     },
     {
-      "id": "r_9leovb1s",
+      "id": "r_itm78j1s",
       "name": "KM/WC selatan",
       "type": "km_wc",
       "nodeIds": [
-        "n_4g8us90m",
-        "n_kck1gw14",
-        "n_jceckm13",
-        "n_d529ki0x"
+        "n_1eillc0m",
+        "n_7mey4u14",
+        "n_mzn6rm13",
+        "n_cl3dm20x"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1350,17 +1350,17 @@
       }
     },
     {
-      "id": "r_6jiu5n1t",
+      "id": "r_zjhns91t",
       "name": "Ruang tengah",
       "type": "ruang_bersama",
       "nodeIds": [
-        "n_rf2ncj0d",
-        "n_qymbqo0h",
-        "n_9l01qc0o",
-        "n_sd3gk90p",
-        "n_hm97oq0u",
-        "n_vkzccd0r",
-        "n_o6g5ed0i"
+        "n_dvw1mi0d",
+        "n_ejqls30h",
+        "n_081gml0o",
+        "n_hm48qp0p",
+        "n_6yjhw40u",
+        "n_yfohuy0r",
+        "n_zqzbwv0i"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1432,15 +1432,15 @@
       }
     },
     {
-      "id": "r_efmdye1u",
+      "id": "r_l6a18c1u",
       "name": "Room 4",
       "type": "kamar",
       "nodeIds": [
-        "n_vkzccd0r",
-        "n_hm97oq0u",
-        "n_ggardz10",
-        "n_fde44h0v",
-        "n_lpqs8v0s"
+        "n_yfohuy0r",
+        "n_6yjhw40u",
+        "n_0gbxlg10",
+        "n_sjqbit0v",
+        "n_tbbbfr0s"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1496,16 +1496,16 @@
       }
     },
     {
-      "id": "r_bfszkf1v",
+      "id": "r_6yovih1v",
       "name": "Dapur",
       "type": "dapur_servis",
       "nodeIds": [
-        "n_sd3gk90p",
-        "n_d529ki0x",
-        "n_jceckm13",
-        "n_wqzw7y11",
-        "n_ggardz10",
-        "n_hm97oq0u"
+        "n_hm48qp0p",
+        "n_cl3dm20x",
+        "n_mzn6rm13",
+        "n_rtdhk511",
+        "n_0gbxlg10",
+        "n_6yjhw40u"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1569,14 +1569,14 @@
       }
     },
     {
-      "id": "r_kqlyo31w",
+      "id": "r_pvwges1w",
       "name": "Room 9 (sumur cahaya, jemuran)",
       "type": "sumur_cahaya",
       "nodeIds": [
-        "n_ggardz10",
-        "n_wqzw7y11",
-        "n_vdmqkw0y",
-        "n_fde44h0v"
+        "n_0gbxlg10",
+        "n_rtdhk511",
+        "n_a10sqk0y",
+        "n_sjqbit0v"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1624,15 +1624,15 @@
       }
     },
     {
-      "id": "r_06r6mk1x",
+      "id": "r_ex31nd1x",
       "name": "KM/WC utara",
       "type": "km_wc",
       "nodeIds": [
-        "n_jceckm13",
-        "n_kck1gw14",
-        "n_wbhn9005",
-        "n_vdmqkw0y",
-        "n_wqzw7y11"
+        "n_mzn6rm13",
+        "n_7mey4u14",
+        "n_xu30wg05",
+        "n_a10sqk0y",
+        "n_rtdhk511"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -1690,8 +1690,8 @@
   ],
   "openings": [
     {
-      "id": "o_nc3dfk1y",
-      "wallId": "w_3ykclo07",
+      "id": "o_ik5fbh1y",
+      "wallId": "w_1f8hj307",
       "type": "glass_block",
       "offsetFrom": "A",
       "offset": 1.56,
@@ -1709,5 +1709,6 @@
         "endFromA": 2.21
       }
     }
-  ]
+  ],
+  "furniture": []
 }

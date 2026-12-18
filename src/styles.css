@@ -27,6 +27,9 @@
   --glass: #d6ecfa;
   --glass-ink: #3a8fd0;
   --walk-fill: rgba(217, 119, 6, 0.08);
+  --furn: #fffdf8;
+  --furn-line: #6a6257;
+  --furn-dark: #d8cfc0;
   color-scheme: light;
 }
 
@@ -55,12 +58,18 @@
     --dim-line: #4a4b52;
     --glass: #23445c;
     --glass-ink: #6fb6ea;
+    --furn: #2b2c31;
+    --furn-line: #b9b2a6;
+    --furn-dark: #46474e;
     color-scheme: dark;
   }
 }
 
 * {
   box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
 }
 html,
 body {
@@ -851,4 +860,139 @@ summary {
 }
 .toast.ok {
   background: var(--ok);
+}
+
+/* ---------- proyek */
+.project-btn {
+  font-weight: 600;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.project-btn span {
+  display: inline-block;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.proj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.proj-row {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--canvas);
+}
+.proj-row.current {
+  border-color: var(--accent);
+}
+.proj-row .row {
+  margin: 6px 0 0;
+}
+.proj-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+}
+.badge {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.badge.tanjungsari {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.row.three .field {
+  min-width: 80px;
+}
+button.icon {
+  padding: 0;
+  font-size: 18px;
+}
+.lot-row {
+  flex-wrap: nowrap;
+}
+
+/* ---------- perabot (2D) */
+.furn {
+  cursor: grab;
+}
+.furn :is(rect, ellipse, polygon, line) {
+  vector-effect: non-scaling-stroke;
+}
+.fu-body {
+  fill: var(--furn);
+  fill-opacity: 0.9;
+  stroke: var(--furn-line);
+  stroke-width: 1.2;
+}
+.fu-dark {
+  fill: var(--furn-dark);
+  stroke: var(--furn-line);
+  stroke-width: 1;
+}
+.fu-soft {
+  fill: var(--canvas);
+  stroke: var(--furn-line);
+  stroke-width: 1;
+}
+.fu-water {
+  fill: var(--glass);
+  stroke: var(--glass-ink);
+  stroke-width: 1;
+}
+.fu-line {
+  stroke: var(--furn-line);
+  stroke-width: 1;
+}
+.fu-dash {
+  stroke: var(--furn-line);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.fu-glass {
+  stroke: var(--glass-ink);
+  stroke-width: 2.5;
+}
+.fu-front {
+  fill: var(--furn-line);
+  opacity: 0.55;
+}
+.furn.sel .fu-body,
+.furn.sel .fu-dark,
+.furn.sel .fu-soft {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.furn.sel .fu-body {
+  fill: var(--sel-fill);
+  fill-opacity: 1;
+}
+.flabel {
+  pointer-events: none;
+}
+.flabel text {
+  text-anchor: middle;
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 3px;
+}
+.flabel .fdim {
+  font-weight: 400;
+  fill: var(--muted);
 }

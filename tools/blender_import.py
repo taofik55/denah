@@ -1,5 +1,5 @@
 """
-Impor denah JSON (hasil "Ekspor JSON" app Denah Rumah Tanjungsari) ke Blender 5.x.
+Impor denah JSON (hasil "Ekspor JSON" app Denah 3D — Rumah Tanjungsari atau sandbox) ke Blender 5.x.
 
 Sistem koordinat sama dengan app dan Blender: x = barat→timur, y = selatan→utara,
 z = atas, satuan meter, 0 = lantai dalam lantai 1.
@@ -15,8 +15,9 @@ Cara pakai
        blender --python tools/blender_import.py -- denah.json [PREFIX] [OX OY OZ]
 
 Hasil: koleksi <prefix>Denah berisi <prefix>Struktur (tembok, dak), <prefix>Lantai,
-<prefix>Pintu_Jendela (kusen, kaca, daun pintu). Menjalankan ulang dengan prefix yang sama
-akan mengganti objek lama (clear=True).
+<prefix>Pintu_Jendela (kusen, kaca, daun pintu), <prefix>Perabot (satu objek per perabot,
+origin di titik tengah tapak supaya mudah digeser/diputar). Menjalankan ulang dengan prefix
+yang sama akan mengganti objek lama (clear=True).
 """
 
 import json
@@ -43,6 +44,28 @@ COLORS = {
     "floor_sumur_cahaya": (0.78, 0.85, 0.75, 1.0),
 }
 
+# Warna perabot (sama dengan tampilan 3D app: src/ui/view3d.ts FURN_COLORS).
+FURN_COLORS = {
+    "kain": (0x8A9BB0, 1.0),
+    "bantal": (0xB7C3D1, 1.0),
+    "kasur": (0xF4F1EA, 1.0),
+    "selimut": (0x7F9EC0, 1.0),
+    "kayu": (0xA47C55, 1.0),
+    "kayuMuda": (0xC9A57C, 1.0),
+    "kayuGelap": (0x5D4330, 1.0),
+    "putih": (0xF2F2F0, 1.0),
+    "keramik": (0xF7F7F5, 1.0),
+    "dalam": (0xB8C6CF, 1.0),
+    "logam": (0xB5B9BD, 1.0),
+    "gelap": (0x3A3B3F, 1.0),
+    "batu": (0x55575C, 1.0),
+    "kaca": (0xA9D4F0, 0.35),
+    "air": (0x7FB8D8, 0.6),
+    "layar": (0x15171A, 1.0),
+}
+for _k, (_h, _a) in FURN_COLORS.items():
+    COLORS["furn_" + _k] = (((_h >> 16) & 255) / 255.0, ((_h >> 8) & 255) / 255.0, (_h & 255) / 255.0, _a)
+
 FRAME = 0.05  # lebar kusen (m)
 FLOOR_T = 0.02  # tebal pelat lantai visual (m)
 
@@ -54,11 +77,13 @@ class MeshData:
     def __init__(self):
         self.verts = []
         self.faces = []
+        self.face_mats = []  # kunci material per muka (dipakai perabot)
 
-    def add(self, pts, faces):
+    def add(self, pts, faces, mat=None):
         base = len(self.verts)
         self.verts.extend(pts)
         self.faces.extend(tuple(base + i for i in f) for f in faces)
+        self.face_mats.extend([mat] * len(faces))
 
     def empty(self):
         return not self.faces
@@ -72,6 +97,35 @@ def box(a, d, u0, u1, v0, v1, z0, z1):
         for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1)):
             pts.append((a[0] + d[0] * u + nx * v, a[1] + d[1] * u + ny * v, z))
     faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    return pts, faces
+
+
+def local_box(mn, mx):
+    """Balok sejajar sumbu dari titik min ke max (bingkai lokal perabot)."""
+    x0, y0, z0 = mn
+    x1, y1, z1 = mx
+    pts = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+           (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+    faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    return pts, faces
+
+
+def local_cyl(mn, mx, axis="z", seg=24):
+    """Silinder elips yang mengisi kotak [mn, mx]; sumbu 'z' (tegak) atau 'y' (ke arah dalam)."""
+    cx, cy, cz = ((mn[i] + mx[i]) / 2.0 for i in range(3))
+    rx = (mx[0] - mn[0]) / 2.0
+    if axis == "y":
+        rz = (mx[2] - mn[2]) / 2.0
+        ring = [(cx + rx * math.cos(2 * math.pi * i / seg), cz + rz * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+        pts = [(x, mn[1], z) for x, z in ring] + [(x, mx[1], z) for x, z in ring]
+    else:
+        ry = (mx[1] - mn[1]) / 2.0
+        ring = [(cx + rx * math.cos(2 * math.pi * i / seg), cy + ry * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+        pts = [(x, y, mn[2]) for x, y in ring] + [(x, y, mx[2]) for x, y in ring]
+    faces = [tuple(reversed(range(seg))), tuple(range(seg, 2 * seg))]
+    faces += [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)]
+    if axis == "y":  # arah normal dibalik supaya menghadap keluar
+        faces = [tuple(reversed(f)) for f in faces]
     return pts, faces
 
 
@@ -205,6 +259,30 @@ def plan_geometry(data, include_slab=True):
             if not md.empty():
                 objs.append({"name": "{}_{}".format(part, label), "collection": "Pintu_Jendela",
                              "material": mat, "mesh": md, "props": props})
+
+    # Perabot: mesh dalam bingkai lokal, objek diletakkan & diputar di titik tengah tapaknya.
+    for f in data.get("furniture", []):
+        der = f.get("derived") or {}
+        parts = der.get("parts") or []
+        md = MeshData()
+        for p in parts:
+            mn, mx = p["min"], p["max"]
+            if p.get("shape") == "cyl":
+                md.add(*local_cyl(mn, mx, p.get("axis", "z")), mat="furn_" + p.get("material", "kayu"))
+            else:
+                md.add(*local_box(mn, mx), mat="furn_" + p.get("material", "kayu"))
+        if md.empty():
+            continue
+        objs.append({
+            "name": "Perabot_{}_{}".format(f.get("name", f.get("type", "")), f["id"]),
+            "collection": "Perabot",
+            "material": md.face_mats[0],
+            "mesh": md,
+            "location": (f.get("x", 0.0), f.get("y", 0.0), der.get("base", 0.0)),
+            "rotation": math.radians(f.get("rotation", 0.0)),
+            "props": {"denah_id": f["id"], "jenis": f.get("type", ""), "lebar_m": f.get("width", 0.0),
+                      "dalam_m": f.get("depth", 0.0), "tinggi_m": f.get("height", 0.0)},
+        })
     return objs
 
 
@@ -264,18 +342,32 @@ def build_from_json(path, prefix="DE_", offset=(0, 0, 0), clear=True, include_sl
     root = _collection(bpy, prefix + "Denah", bpy.context.scene.collection)
     if clear:
         _clear(bpy, root)
-    colls = {k: _collection(bpy, prefix + k, root) for k in ("Struktur", "Lantai", "Pintu_Jendela")}
+    colls = {k: _collection(bpy, prefix + k, root) for k in ("Struktur", "Lantai", "Pintu_Jendela", "Perabot")}
     ox, oy, oz = (float(v) for v in offset)
     summary = {k: 0 for k in colls}
     for item in objs:
         md = item["mesh"]
         name = prefix + item["name"]
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata([(x + ox, y + oy, z + oz) for x, y, z in md.verts], [], md.faces)
+        loc = item.get("location")
+        if loc is None:
+            mesh.from_pydata([(x + ox, y + oy, z + oz) for x, y, z in md.verts], [], md.faces)
+        else:
+            mesh.from_pydata(md.verts, [], md.faces)
         mesh.validate()
         mesh.update()
         obj = bpy.data.objects.new(name, mesh)
-        obj.data.materials.append(_material(bpy, prefix, item["material"]))
+        keys = [k for k in dict.fromkeys(md.face_mats) if k] or [item["material"]]
+        for k in keys:
+            obj.data.materials.append(_material(bpy, prefix, k))
+        polys = getattr(mesh, "polygons", None)
+        if polys is not None and len(keys) > 1:
+            index = {k: i for i, k in enumerate(keys)}
+            for poly, k in zip(polys, md.face_mats):
+                poly.material_index = index.get(k, 0)
+        if loc is not None:
+            obj.location = (loc[0] + ox, loc[1] + oy, loc[2] + oz)
+            obj.rotation_euler = (0.0, 0.0, item.get("rotation", 0.0))
         for k, v in item["props"].items():
             obj[k] = v
         colls[item["collection"]].objects.link(obj)

@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "unit": "m",
-  "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Garis depan kavling: x = y / 7.5",
+  "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Perabot: x,y = titik tengah, rotasi berlawanan jarum jam (derajat), sisi belakang di +y lokal.",
   "meta": {
     "name": "Rumah Tanjungsari",
-    "created": "2026-12-17T04:54:31.338Z",
-    "updated": "2026-12-17T04:54:31.338Z",
+    "created": "2026-12-18T03:27:17.449Z",
+    "updated": "2026-12-18T03:27:17.449Z",
     "notes": ""
   },
   "settings": {
@@ -35,31 +35,31 @@
   },
   "nodes": [
     {
-      "id": "n_fw8pfg1z",
+      "id": "n_7h9y6j1z",
       "x": 4.35,
       "y": 0.05
     },
     {
-      "id": "n_9l26hx20",
+      "id": "n_6t0lga20",
       "x": 4.35,
       "y": 3
     },
     {
-      "id": "n_v74sap21",
+      "id": "n_fd44du21",
       "x": 1.55,
       "y": 3
     },
     {
-      "id": "n_hjizwf22",
+      "id": "n_r1y0rk22",
       "x": 1.55,
       "y": 0.05
     }
   ],
   "walls": [
     {
-      "id": "w_akqeif23",
-      "nodeA": "n_fw8pfg1z",
-      "nodeB": "n_9l26hx20",
+      "id": "w_j17hmd23",
+      "nodeA": "n_7h9y6j1z",
+      "nodeB": "n_6t0lga20",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -93,9 +93,9 @@
       }
     },
     {
-      "id": "w_ilqg3z24",
-      "nodeA": "n_9l26hx20",
-      "nodeB": "n_v74sap21",
+      "id": "w_cj468d24",
+      "nodeA": "n_6t0lga20",
+      "nodeB": "n_fd44du21",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -135,9 +135,9 @@
       }
     },
     {
-      "id": "w_7pxi9525",
-      "nodeA": "n_v74sap21",
-      "nodeB": "n_hjizwf22",
+      "id": "w_pi5kz625",
+      "nodeA": "n_fd44du21",
+      "nodeB": "n_r1y0rk22",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -177,9 +177,9 @@
       }
     },
     {
-      "id": "w_dtvcpr26",
-      "nodeA": "n_hjizwf22",
-      "nodeB": "n_fw8pfg1z",
+      "id": "w_fpmchj26",
+      "nodeA": "n_r1y0rk22",
+      "nodeB": "n_7h9y6j1z",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -221,14 +221,14 @@
   ],
   "rooms": [
     {
-      "id": "r_7nwdd727",
+      "id": "r_l4nkj327",
       "name": "Room 2 (kamar depan)",
       "type": "kamar",
       "nodeIds": [
-        "n_fw8pfg1z",
-        "n_9l26hx20",
-        "n_v74sap21",
-        "n_hjizwf22"
+        "n_7h9y6j1z",
+        "n_6t0lga20",
+        "n_fd44du21",
+        "n_r1y0rk22"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -281,8 +281,8 @@
   ],
   "openings": [
     {
-      "id": "o_pye8f028",
-      "wallId": "w_akqeif23",
+      "id": "o_4akrbv28",
+      "wallId": "w_j17hmd23",
       "type": "pintu",
       "offsetFrom": "A",
       "offset": 1.025,
@@ -301,8 +301,8 @@
       }
     },
     {
-      "id": "o_jcgznp29",
-      "wallId": "w_ilqg3z24",
+      "id": "o_471tpm29",
+      "wallId": "w_cj468d24",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.85,
@@ -321,8 +321,8 @@
       }
     },
     {
-      "id": "o_bx8r462a",
-      "wallId": "w_7pxi9525",
+      "id": "o_eawzjq2a",
+      "wallId": "w_pi5kz625",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.925,
@@ -341,8 +341,8 @@
       }
     },
     {
-      "id": "o_ge87hh2b",
-      "wallId": "w_dtvcpr26",
+      "id": "o_ac0gtj2b",
+      "wallId": "w_fpmchj26",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.85,
@@ -358,6 +358,218 @@
       "derived": {
         "startFromA": 0.9,
         "endFromA": 1.9
+      }
+    }
+  ],
+  "furniture": [
+    {
+      "id": "f_lq5t1s2c",
+      "type": "kasur",
+      "name": "Kasur queen",
+      "x": 3.5,
+      "y": 1.95,
+      "rotation": 0,
+      "width": 1.6,
+      "depth": 2,
+      "height": 0.45,
+      "elevation": 0,
+      "mirror": false,
+      "params": {
+        "sandaran": 1,
+        "bantal": 2
+      },
+      "notes": "",
+      "derived": {
+        "base": 0,
+        "parts": [
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.8,
+              -1,
+              0
+            ],
+            "max": [
+              0.8,
+              0.94,
+              0.2025
+            ],
+            "material": "kayu"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.79,
+              -0.99,
+              0.2025
+            ],
+            "max": [
+              0.79,
+              0.94,
+              0.45
+            ],
+            "material": "kasur"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.8,
+              0.94,
+              0
+            ],
+            "max": [
+              0.8,
+              1,
+              1
+            ],
+            "material": "kayu"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.795,
+              -0.995,
+              0.45
+            ],
+            "max": [
+              0.795,
+              0.2028,
+              0.48
+            ],
+            "material": "selimut"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.72,
+              0.55,
+              0.45
+            ],
+            "max": [
+              -0.03,
+              0.9,
+              0.57
+            ],
+            "material": "bantal"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              0.03,
+              0.55,
+              0.45
+            ],
+            "max": [
+              0.72,
+              0.9,
+              0.57
+            ],
+            "material": "bantal"
+          }
+        ]
+      }
+    },
+    {
+      "id": "f_4gygmv2d",
+      "type": "lemari",
+      "name": "Lemari",
+      "x": 3.9,
+      "y": 0.4,
+      "rotation": 180,
+      "width": 0.8,
+      "depth": 0.6,
+      "height": 2,
+      "elevation": 0,
+      "mirror": false,
+      "params": {
+        "pintu": 2
+      },
+      "notes": "",
+      "derived": {
+        "base": 0,
+        "parts": [
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.4,
+              -0.28,
+              0
+            ],
+            "max": [
+              0.4,
+              0.3,
+              2
+            ],
+            "material": "kayu"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.397,
+              -0.3,
+              0.003
+            ],
+            "max": [
+              -0.003,
+              -0.28,
+              1.997
+            ],
+            "material": "kayuMuda"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              -0.05,
+              -0.32,
+              0.875
+            ],
+            "max": [
+              -0.03,
+              -0.3,
+              1.125
+            ],
+            "material": "logam"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              0.003,
+              -0.3,
+              0.003
+            ],
+            "max": [
+              0.397,
+              -0.28,
+              1.997
+            ],
+            "material": "kayuMuda"
+          },
+          {
+            "shape": "box",
+            "axis": "z",
+            "min": [
+              0.03,
+              -0.32,
+              0.875
+            ],
+            "max": [
+              0.05,
+              -0.3,
+              1.125
+            ],
+            "material": "logam"
+          }
+        ]
       }
     }
   ]

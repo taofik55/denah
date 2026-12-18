@@ -9,6 +9,7 @@ import { placeOpeningAt } from '../src/geometry/openings';
 import { closureError, walkPoints, distributeClosure } from '../src/geometry/walk';
 import { lerp } from '../src/geometry/vec';
 import { wallEnds } from '../src/geometry/walls';
+import { makeFurniture } from '../src/geometry/furniture';
 
 const plan = buildSamplePlan();
 writeFileSync(new URL('../docs/contoh_denah.json', import.meta.url), exportJSON(plan) + '\n', 'utf-8');
@@ -31,5 +32,10 @@ p2.walls.forEach((w, i) => {
   const r = placeOpeningAt(p2, w.id, lerp(a, b, 0.5), kinds[i]);
   if (r.error) throw new Error(r.error);
 });
+// Perabot: kasur queen menempel tembok utara, lemari menempel tembok selatan (sisi dalam x 160..430, y 10..295).
+p2.furniture.push(
+  makeFurniture('kasur', { x: 350, y: 195 }, { name: 'Kasur queen' }),
+  makeFurniture('lemari', { x: 390, y: 40 }, { name: 'Lemari', width: 80, depth: 60, rotation: 180 }),
+);
 writeFileSync(new URL('../docs/contoh_room2.json', import.meta.url), exportJSON(p2) + '\n', 'utf-8');
-console.log(`docs/contoh_room2.json: ${p2.rooms.length} ruangan, ${p2.openings.length} bukaan`);
+console.log(`docs/contoh_room2.json: ${p2.rooms.length} ruangan, ${p2.openings.length} bukaan, ${p2.furniture.length} perabot`);

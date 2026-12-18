@@ -1,30 +1,12 @@
-// State aplikasi: plan + seleksi + undo/redo + simpan otomatis ke localStorage.
+// State aplikasi: plan + seleksi + undo/redo + simpan otomatis (lewat fungsi simpan proyek aktif).
 import type { Plan, Selection } from './types';
-import { migrate } from './serialize';
 import { syncRooms } from '../geometry/rooms';
 
-const KEY = 'denah3d.tanjungsari.plan';
 const MAX_HISTORY = 200;
 
-export type Reason = 'plan' | 'selection';
+export type Reason = 'plan' | 'selection' | 'project';
 type Listener = (reason: Reason) => void;
-
-export function loadSaved(): Plan | null {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(KEY);
-    if (!raw) return null;
-    return migrate(JSON.parse(raw));
-  } catch (e) {
-    console.warn('Gagal memuat data tersimpan', e);
-    try {
-      if (raw) localStorage.setItem(`${KEY}.rusak.${Date.now()}`, raw); // jangan hilangkan data
-    } catch {
-      /* abaikan */
-    }
-    return null;
-  }
-}
+export type Saver = (plan: Plan) => boolean;
 
 export class Store {
   plan: Plan;
@@ -36,8 +18,22 @@ export class Store {
   private saveTimer = 0;
   lastSaved: Date | null = null;
 
-  constructor(plan: Plan) {
+  constructor(plan: Plan, private saver: Saver) {
     this.plan = plan;
+  }
+
+  /** Ganti proyek: plan baru, riwayat undo dikosongkan, simpan ke tempat baru. */
+  load(plan: Plan, saver: Saver) {
+    clearTimeout(this.saveTimer);
+    this.plan = plan;
+    this.saver = saver;
+    this.past = [];
+    this.future = [];
+    this.transient = null;
+    this.selection = null;
+    this.emit('project');
+    this.emit('plan');
+    this.emit('selection');
   }
 
   subscribe(fn: Listener): () => void {
@@ -160,7 +156,8 @@ export class Store {
       (s.kind === 'wall' && p.walls.some((w) => w.id === s.id)) ||
       (s.kind === 'node' && p.nodes.some((n) => n.id === s.id)) ||
       (s.kind === 'room' && p.rooms.some((r) => r.id === s.id)) ||
-      (s.kind === 'opening' && p.openings.some((o) => o.id === s.id));
+      (s.kind === 'opening' && p.openings.some((o) => o.id === s.id)) ||
+      (s.kind === 'furniture' && p.furniture.some((f) => f.id === s.id));
     if (!ok) {
       this.selection = null;
       this.emit('selection');
@@ -173,11 +170,7 @@ export class Store {
   }
 
   saveNow() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.plan));
-      this.lastSaved = new Date();
-    } catch (e) {
-      console.warn('Gagal menyimpan ke localStorage', e);
-    }
+    clearTimeout(this.saveTimer);
+    if (this.saver(this.plan)) this.lastSaved = new Date();
   }
 }

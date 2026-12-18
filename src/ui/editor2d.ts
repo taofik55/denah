@@ -1,5 +1,5 @@
 // Editor denah 2D (SVG): gambar tembok, pilih/seret, pasang bukaan, garis ukuran, zoom/pan/pinch.
-import type { OpeningType, Plan } from '../model/types';
+import type { FurnitureType, OpeningType, Plan } from '../model/types';
 import type { Store } from '../model/store';
 import { fmtArea, fmtCm, OPENING_TYPES } from '../model/plan';
 import { V, add, dist, dot, left, lerp, norm, roundV, scale, sub } from '../geometry/vec';
@@ -22,14 +22,18 @@ import { innerEdgeLength } from '../geometry/rooms';
 import { setWallLength } from '../geometry/edit';
 import { SnapResult, snapAngleDir, snapPoint } from '../geometry/snap';
 import { esc, promptNumber, toast } from './dialogs';
+import { FURNITURE } from '../model/furniture';
+import { furnitureCorners, getFurniture, makeFurniture, snapFurnitureToWalls } from '../geometry/furniture';
+import { furnitureSymbol } from './furniture2d';
 
-export type Tool = 'select' | 'wall' | 'opening' | 'walk';
+export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture';
 
 type Gesture =
   | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; panned: boolean }
   | { type: 'pinch'; d0: number; s0: number; world: V }
   | { type: 'node'; id: string; sx: number; sy: number; moved: boolean }
-  | { type: 'opening'; id: string; sx: number; sy: number; grab: number; moved: boolean };
+  | { type: 'opening'; id: string; sx: number; sy: number; grab: number; moved: boolean }
+  | { type: 'furniture'; id: string; sx: number; sy: number; grab: V; moved: boolean };
 
 const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
@@ -44,6 +48,9 @@ export class Editor2D {
   thickness = 10;
   separator = false;
   openingType: OpeningType = 'pintu';
+  furnitureType: FurnitureType = 'kasur';
+  /** Perabot otomatis menempel ke tembok saat dipasang/diseret. */
+  furnitureSnap = true;
   lengthBuffer = '';
   draw: { last: V; start: V; count: number } | null = null;
   cursor: V | null = null;
@@ -133,12 +140,19 @@ export class Editor2D {
     const xs: number[] = [];
     const ys: number[] = [];
     // Fokus ke rumah bila sudah ada tembok; kalau belum, tampilkan seluruh kavling.
-    if (plan.nodes.length >= 2) {
-      for (const n of plan.nodes) {
-        xs.push(n.x);
-        ys.push(n.y);
+    for (const n of plan.nodes) {
+      xs.push(n.x);
+      ys.push(n.y);
+    }
+    for (const f of plan.furniture) {
+      for (const c of furnitureCorners(f)) {
+        xs.push(c.x);
+        ys.push(c.y);
       }
-    } else {
+    }
+    if (xs.length < 2) {
+      xs.length = 0;
+      ys.length = 0;
       for (const [x, y] of plan.lot.polygon) {
         xs.push(x);
         ys.push(y);
@@ -290,6 +304,27 @@ export class Editor2D {
     if (err) toast(err, 'error');
   }
 
+  /**
+   * Posisi & rotasi perabot untuk titik tengah p: menempel tembok bila dekat / menembus, bila tidak dibulatkan 1 cm.
+   * orient = perabot baru: diputar membelakangi tembok terdekat.
+   */
+  placeFurniture(f: Plan['furniture'][number], p: V, orient = false): { x: number; y: number; rotation: number } {
+    if (this.furnitureSnap) {
+      const sn = snapFurnitureToWalls(this.store.plan, f, p, Math.max(4, Math.min(40, 16 / this.s)), orient);
+      if (sn.wallIds.length) return { x: sn.p.x, y: sn.p.y, rotation: sn.rotation };
+    }
+    return { x: Math.round(p.x), y: Math.round(p.y), rotation: f.rotation };
+  }
+
+  /** Setelah ukuran/rotasi berubah: dorong keluar dari tembok yang tertembus (bila nempel tembok aktif). */
+  fitFurniture(plan: Plan, id: string) {
+    if (!this.furnitureSnap) return;
+    const f = getFurniture(plan, id);
+    if (!f) return;
+    const sn = snapFurnitureToWalls(plan, f, f, 0);
+    if (sn.wallIds.length) Object.assign(f, { x: sn.p.x, y: sn.p.y, rotation: sn.rotation });
+  }
+
   // ------------------------------------------------------------ pointer
 
   private snapOpts(extra?: Partial<Parameters<typeof snapPoint>[2]>) {
@@ -336,7 +371,7 @@ export class Editor2D {
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
-      if (this.gesture?.type === 'node' || this.gesture?.type === 'opening') this.store.cancelTransient();
+      if (this.gesture?.type === 'node' || this.gesture?.type === 'opening' || this.gesture?.type === 'furniture') this.store.cancelTransient();
       const mid = lerp(a, b, 0.5);
       this.gesture = { type: 'pinch', d0: Math.max(10, dist(a, b)), s0: this.s, world: this.toWorld(mid.x, mid.y) };
       this.down = null;
@@ -356,6 +391,16 @@ export class Editor2D {
       this.store.beginTransient();
       this.gesture = { type: 'node', id, sx: p.x, sy: p.y, moved: false };
       return;
+    }
+    if (this.tool === 'select' && kind === 'furniture') {
+      const f = getFurniture(this.store.plan, id);
+      if (f) {
+        this.store.select({ kind: 'furniture', id });
+        const w = this.toWorld(p.x, p.y);
+        this.store.beginTransient();
+        this.gesture = { type: 'furniture', id, sx: p.x, sy: p.y, grab: { x: w.x - f.x, y: w.y - f.y }, moved: false };
+        return;
+      }
     }
     if (this.tool === 'select' && kind === 'opening') {
       const plan = this.store.plan;
@@ -404,6 +449,16 @@ export class Editor2D {
       this.snapped = snap;
       this.store.updateTransient((pl) => moveNode(pl, g.id, snap.p));
       return;
+    } else if (g?.type === 'furniture') {
+      if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
+      g.moved = true;
+      const f = getFurniture(this.store.plan, g.id);
+      if (f) {
+        const w = this.toWorld(p.x, p.y);
+        const target = this.placeFurniture(f, { x: w.x - g.grab.x, y: w.y - g.grab.y });
+        this.store.updateTransient(() => Object.assign(f, target));
+      }
+      return;
     } else if (g?.type === 'opening') {
       if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
       g.moved = true;
@@ -434,7 +489,7 @@ export class Editor2D {
     }
     this.gesture = null;
     if (!g) return;
-    if (g.type === 'node' || g.type === 'opening') {
+    if (g.type === 'node' || g.type === 'opening' || g.type === 'furniture') {
       if (g.moved && !cancel) this.store.endTransient(g.type === 'node' ? (pl) => weld(pl, 1) : undefined);
       else this.store.cancelTransient();
       this.snapped = null;
@@ -496,6 +551,18 @@ export class Editor2D {
         }
         break;
       }
+      case 'furniture': {
+        const f = makeFurniture(this.furnitureType, world);
+        Object.assign(f, this.placeFurniture(f, world, true));
+        const err = this.store.commit((pl) => void pl.furniture.push(f));
+        if (err) toast(err, 'error');
+        else {
+          this.store.select({ kind: 'furniture', id: f.id });
+          this.setTool('select');
+          toast(`${FURNITURE[f.type].label} dipasang. Seret untuk memindah, atur ukuran di panel.`, 'ok');
+        }
+        break;
+      }
       case 'walk':
         this.walkStart = roundV(this.snapped?.p ?? world);
         this.onWalkPick?.(this.walkStart);
@@ -543,7 +610,7 @@ export class Editor2D {
 
     // Kavling
     const lot = plan.lot.polygon.map(([x, y]) => this.toScreen({ x, y }));
-    out.push(`<polygon class="lot" points="${pts(lot)}"/>`);
+    if (lot.length >= 3) out.push(`<polygon class="lot" points="${pts(lot)}"/>`);
 
     // Ruangan
     const map = edgeWallMap(plan);
@@ -592,6 +659,18 @@ export class Editor2D {
     // Bukaan
     for (const L of layouts) for (const o of L.ops) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id));
 
+    // Perabot
+    for (const f of plan.furniture) {
+      const c = this.toScreen(f);
+      const isSel = sel?.kind === 'furniture' && sel.id === f.id;
+      out.push(
+        `<g class="furn${isSel ? ' sel' : ''}" data-kind="furniture" data-id="${f.id}" ` +
+          `transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)}) rotate(${(-f.rotation).toFixed(2)}) scale(${this.s.toFixed(5)},${(-this.s).toFixed(5)})">` +
+          furnitureSymbol(f) +
+          `</g>`,
+      );
+    }
+
     // Label ruangan (dipendekkan bila ruangan kecil di layar)
     const boxOf = (poly: V[]) => {
       const sp = poly.map((p) => this.toScreen(p));
@@ -613,6 +692,18 @@ export class Editor2D {
         `<g class="rlabel" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">` +
           `<text class="rname" y="-4">${esc(name)}</text>` +
           `<text class="rarea" y="12">${fmtArea(area)} m²${r.measured ? ' ✓' : ''}</text></g>`,
+      );
+    }
+
+    for (const f of plan.furniture) {
+      const isSel = sel?.kind === 'furniture' && sel.id === f.id;
+      const minSide = Math.min(f.width, f.depth) * this.s;
+      if (!isSel && minSide < 44) continue;
+      const c = this.toScreen(f);
+      out.push(
+        `<g class="flabel" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">` +
+          (isSel ? `<text y="-2">${esc(f.name)}</text><text class="fdim" y="11">${fmtCm(f.width)}×${fmtCm(f.depth)}</text>` : `<text y="4">${esc(f.name.length > 14 ? f.name.slice(0, 13) + '…' : f.name)}</text>`) +
+          `</g>`,
       );
     }
 

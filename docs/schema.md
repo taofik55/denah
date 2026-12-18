@@ -1,4 +1,4 @@
-# Skema JSON denah (schemaVersion 1)
+# Skema JSON denah (schemaVersion 2)
 
 File ekspor (**Data → Ekspor JSON**) memakai **meter**. Data simpanan otomatis di `localStorage` memakai **cm** dengan struktur yang sama (tanpa field turunan). Impor menerima keduanya; field `unit` menentukan satuannya.
 
@@ -10,13 +10,13 @@ File ekspor (**Data → Ekspor JSON**) memakai **meter**. Data simpanan otomatis
 | y | selatan → utara | |
 | z | ke atas | 0 = lantai dalam lantai 1 |
 
-Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Garis depan kavling miring: `x = y / 7.5`.
+Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Rumah Tanjungsari: garis depan kavling miring `x = y / 7.5`. Proyek sandbox: kavling bebas atau kosong.
 
 ## Struktur tingkat atas
 
 ```jsonc
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "unit": "m",                 // "m" (ekspor) atau "cm" (simpanan)
   "coordinateSystem": "…",     // teks penjelasan, diabaikan saat impor
   "meta": { "name": "Rumah Tanjungsari", "created": "ISO-8601", "updated": "ISO-8601", "notes": "" },
@@ -25,9 +25,12 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Garis dep
   "nodes": [],
   "walls": [],
   "rooms": [],
-  "openings": []
+  "openings": [],
+  "furniture": []
 }
 ```
+
+`lot.polygon` boleh kosong (`[]`) = tanpa batas kavling (mode sandbox).
 
 ## nodes — titik sambungan tembok
 
@@ -89,6 +92,52 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 
 "Sudut plester" di sebuah ujung = titik tempat muka plester tembok lain (yang tidak segaris) memotong tembok ini, yaitu `setengah tebal tembok lain` dari node. Bila tidak ada tembok lain di ujung itu, jaraknya diukur dari node.
 
+## furniture — perabot
+
+Bingkai lokal perabot: **x lokal = lebar**, **y lokal = dalam** (sisi belakang di +y, yang biasanya menempel tembok; sisi depan di −y), z = tinggi dari dasar perabot. Rotasi 0 = depan menghadap selatan.
+
+| Field | Tipe | Arti |
+|---|---|---|
+| `id` | string | `f_…` |
+| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `kotak` |
+| `name` | string | nama bebas |
+| `x`, `y` | number | titik tengah tapak |
+| `rotation` | number | derajat, berlawanan jarum jam, 0–360 |
+| `width`, `depth`, `height` | number | lebar, dalam, tinggi |
+| `elevation` | number | tinggi dasar dari lantai ruangan (mis. lemari gantung) |
+| `mirror` | boolean | cermin kiri-kanan (sisi L sofa, letak bak cuci, engsel kulkas) |
+| `params` | object | parameter per jenis, lihat tabel di bawah |
+| `notes` | string | |
+| `derived` | object | **hanya di ekspor**: `{ base, parts }` |
+
+Parameter (`params`). Yang bersatuan panjang ikut dikonversi cm↔m; jumlah & pilihan tidak.
+
+| Jenis | Parameter |
+|---|---|
+| `kasur` | `sandaran` (tinggi sandaran kepala, panjang), `bantal` (jumlah) |
+| `sofa` | `dudukan` (jumlah), `lengan` (lebar lengan), `tinggiDuduk` |
+| `sofa_l` | `dalamDuduk`, `lengan`, `tinggiDuduk` (panjang) |
+| `kursi` | `tinggiDuduk` |
+| `meja_tv` | `tv` (lebar TV, 0 = tanpa TV) |
+| `rak` | `susun` (jumlah) |
+| `drawer` | `laci` (baris), `kolom` |
+| `lemari` | `pintu` (jumlah) |
+| `meja_dapur` | `bakCuci` (0/1), `tungku` (jumlah, 0 = tanpa kompor) |
+| `kulkas` | `pintu`: 1 = satu pintu, 2 = atas-bawah, 3 = dua pintu samping |
+| `mesin_cuci` | `bukaan`: 0 = depan, 1 = atas, 2 = dua tabung |
+| `closet_duduk` | `tinggiDuduk` |
+| `bak_mandi` | `tebal` (tebal dinding bak) |
+| `shower` | `kaca` (0/1 sekat kaca) |
+
+`derived` (ekspor saja):
+
+| Field | Arti |
+|---|---|
+| `base` | z dasar perabot = level lantai ruangan di titik tengahnya + `elevation` |
+| `parts` | potongan 3D di bingkai lokal: `{ shape: "box" \| "cyl", axis: "z" \| "y", min: [x,y,z], max: [x,y,z], material }`. `cyl` = silinder elips yang mengisi kotak min–max. Tampilan 3D app dan skrip Blender memakai potongan yang sama |
+
+Posisi dunia sebuah titik lokal (lx, ly, lz): `x + lx·cos r − ly·sin r`, `y + lx·sin r + ly·cos r`, `base + lz` dengan r = rotasi.
+
 ## Field turunan `walls[].derived` (ekspor saja)
 
 | Field | Arti |
@@ -104,7 +153,7 @@ Skrip Blender (`tools/blender_import.py`) membangun tembok langsung dari `pieces
 ## Versi & migrasi
 
 - `schemaVersion` dinaikkan setiap ada perubahan format yang tidak kompatibel.
-- Saat impor, data versi lama dimigrasi bertahap (`MIGRATIONS[v]` di `src/model/serialize.ts`). Versi 0 = prototipe tanpa `schemaVersion`, tanpa `kind`, dan `swing` berupa teks.
+- Saat impor, data versi lama dimigrasi bertahap (`MIGRATIONS[v]` di `src/model/serialize.ts`). Versi 0 = prototipe tanpa `schemaVersion`, tanpa `kind`, dan `swing` berupa teks. Versi 1 = tanpa `furniture`.
 - Data yang memakai versi lebih baru dari app ditolak dengan pesan jelas.
 - Field yang tidak dikenal diabaikan; field yang hilang diisi nilai bawaan.
 
@@ -112,7 +161,6 @@ Skrip Blender (`tools/blender_import.py`) membangun tembok langsung dari `pieces
 
 Fitur berikut akan ditambahkan sebagai **field/array baru yang opsional**, sehingga file v1 tetap terbaca:
 
-- `furniture: []` — perabot (posisi, rotasi, ukuran, ruangan).
 - `materials` dan `room.finish` / `wall.finishLeft|Right` — material & warna.
 - `storeys: []` + `storey` di node/wall/room — lantai 2 (default lantai 1 bila tidak ada).
 - `roof: {}` — atap.

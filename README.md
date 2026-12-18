@@ -1,12 +1,15 @@
-# Denah Rumah Tanjungsari — versi 1
+# Denah 3D — Rumah Tanjungsari + sandbox
 
-Web app kecil untuk mencatat ukuran asli rumah di Tanjungsari (Sumedang) saat mengukur dengan meteran laser, memeriksa konsistensinya, melihatnya dalam 3D, lalu mengekspor ke Blender. Cara kerjanya mirip Home.by.me: gambar tembok di denah 2D, ruangan terbentuk otomatis, pasang pintu/jendela, hasilnya langsung terlihat di 3D.
+Web app kecil untuk mencatat ukuran asli rumah saat mengukur dengan meteran laser, memeriksa konsistensinya, menata perabot, melihatnya dalam 3D, lalu mengekspor ke Blender. Cara kerjanya mirip Home.by.me: gambar tembok di denah 2D, ruangan terbentuk otomatis, pasang pintu/jendela dan perabot, hasilnya langsung terlihat di 3D.
 
-Versi 1 = **struktur saja**: tembok, ruangan, pintu/jendela/bukaan, tinggi plafon, level lantai. Belum ada perabot, material, lantai 2, atau atap.
+- **Rumah Tanjungsari** (Sumedang) = proyek bawaan tetap, dengan kavling miring Tanjungsari dan "denah lama (perkiraan)".
+- **Sandbox** = proyek bebas untuk rumah lain atau coba-coba: kavling persegi panjang ukuran bebas, titik kavling bebas, atau tanpa kavling. Bisa dibuat sebanyak apa pun, atau salin denah Tanjungsari jadi sandbox untuk eksperimen tanpa mengubah aslinya.
+
+Cakupan: tembok, ruangan, pintu/jendela/bukaan, tinggi plafon, level lantai, **perabot yang ukurannya bisa diatur**. Belum ada material, lantai 2, atau atap.
 
 - Antarmuka Bahasa Indonesia, input & tampilan dalam **cm**, ekspor dalam **meter**.
 - Koordinat: **x** = barat→timur (depan→belakang), **y** = selatan→utara, **z** = atas; 0 = lantai dalam lantai 1. Sama dengan Blender.
-- Tanpa server: tersimpan otomatis di browser (`localStorage`), plus ekspor/impor JSON.
+- Tanpa server: tiap proyek tersimpan otomatis di browser (`localStorage`), plus ekspor/impor JSON.
 
 ## Menjalankan
 
@@ -29,6 +32,11 @@ npm run sample     # tulis ulang docs/contoh_denah.json dan docs/contoh_room2.js
 | **Tembok** (T) | Ketuk titik ke titik. Ketik panjang (cm) + Enter, atau isi *Panjang* lalu tombol arah ↑→↓←. Ketuk dua kali / **Selesai** untuk berhenti. Snap 90°/45°/bebas, ke ujung/tengah tembok, dan ke garis kavling miring. Centang *Pemisah ruang* untuk batas tanpa tembok (teras/carport). |
 | **Bukaan** (B) | Pilih jenis, ketuk tembok. Atur jarak dari sudut, lebar, ambang bawah/atas, daun, arah buka di panel. |
 | **Ukur keliling** (U) | Input utama di lapangan, lihat di bawah. |
+| **Perabot** (P) | Pilih jenis, ketuk denah. Perabot baru otomatis membelakangi tembok terdekat dan menempel (juga ke sudut). Seret untuk memindah, **R** putar 90° (Shift+R sebaliknya). Matikan *Nempel tembok* untuk menaruh bebas. |
+
+**Proyek**: tombol nama proyek di kiri atas → buka proyek, **+ Sandbox baru** (nama, kavling persegi panjang lebar × dalam atau tanpa kavling, tinggi plafon, tebal tembok), **Salin denah ini jadi sandbox**, ganti nama, hapus. Kavling sandbox diubah di panel → *Kavling* (persegi panjang cepat, tambah/hapus titik, atau tanpa kavling). Rumah Tanjungsari tidak bisa dihapus.
+
+**Perabot**: kasur, sofa lurus, sofa L, kursi, meja (makan/kerja/kopi/nakas), bufet TV, rak terbuka, drawer/laci, lemari, kitchen set (bak cuci + kompor), kulkas, mesin cuci (depan/atas/2 tabung), wastafel, closet duduk, closet jongkok, bak mandi, area shower, dan kotak bebas. Di panel: lebar/dalam/tinggi, tombol ukuran cepat, tinggi dari lantai (lemari gantung), rotasi, cermin (sisi L sofa, letak bak cuci, engsel kulkas), dan detail per jenis (jumlah bantal, dudukan, susun rak, laci & kolom, pintu lemari/kulkas, tungku, lebar TV, …). Ubah ukuran/rotasi tidak akan menembus tembok selama *Nempel tembok* aktif. Tombol **Gandakan** untuk menyalin.
 
 **Mode ukur jalan keliling** (paling nyaman di HP):
 
@@ -42,7 +50,7 @@ Contoh Room 2 (285 U/S × 270 B/T) hanya dengan angka: Ukur keliling → x = 160
 
 **3D**: tombol 2D / 3D / Berdampingan (di HP jadi tab). Kamera Orbit, Atas, dan **Jalan** (WASD/panah, Shift cepat, Q/E putar, seret untuk melihat; joystick di HP). Potong tembok: Penuh / ½ / Rendah. Centang *Dak* untuk menampilkan pelat dak. Klik objek 3D untuk memilihnya di panel.
 
-**Data** (menu ☰): Ekspor JSON (unduh), Salin JSON (untuk HP yang susah mengunduh), Impor file / Tempel JSON, **Muat denah lama (perkiraan)**, Denah baru. Undo/redo: Ctrl+Z / Ctrl+Y atau tombol ↶ ↷.
+**Data** (menu ☰): Ekspor JSON (unduh), Salin JSON (untuk HP yang susah mengunduh), Impor file / Tempel JSON (ke proyek yang sedang dibuka), **Muat denah lama (perkiraan)** (hanya di Tanjungsari), Kosongkan denah proyek ini, Proyek & sandbox. Undo/redo: Ctrl+Z / Ctrl+Y atau tombol ↶ ↷.
 
 > Data hanya tersimpan di browser yang dipakai. Ekspor JSON secara berkala sebagai cadangan, terutama sebelum membersihkan data browser.
 
@@ -58,7 +66,7 @@ Contoh Room 2 (285 U/S × 270 B/T) hanya dengan angka: Ukur keliling → x = 160
    ```
 
    Atau baris perintah: `blender --python tools/blender_import.py -- denah.json DE_ 0 0 0`
-3. Hasil: koleksi `DE_Denah` berisi `DE_Struktur` (tembok berlubang, dak), `DE_Lantai`, `DE_Pintu_Jendela` (kusen, kaca, daun). `offset` menggeser seluruh hasil supaya bisa ditempatkan di kavling mana pun. Menjalankan ulang dengan prefix sama mengganti objek lama.
+3. Hasil: koleksi `DE_Denah` berisi `DE_Struktur` (tembok berlubang, dak), `DE_Lantai`, `DE_Pintu_Jendela` (kusen, kaca, daun), `DE_Perabot` (satu objek per perabot, origin di titik tengah tapak dan sudah diputar, jadi mudah digeser/diganti model lain). `offset` menggeser seluruh hasil supaya bisa ditempatkan di kavling mana pun. Menjalankan ulang dengan prefix sama mengganti objek lama.
 
 Tes skrip tanpa Blender: `python tools/test_blender_import.py` (memakai `bpy` tiruan).
 
@@ -82,8 +90,8 @@ Tes skrip tanpa Blender: `python tools/test_blender_import.py` (memakai `bpy` ti
 - [docs/schema.md](docs/schema.md) — skema JSON, satuan, field turunan, migrasi.
 - [docs/rencana.md](docs/rencana.md) — struktur folder, model data, urutan pengerjaan.
 - [docs/contoh_denah.json](docs/contoh_denah.json) — denah lama (perkiraan) dalam format ekspor.
-- [docs/contoh_room2.json](docs/contoh_room2.json) — Room 2 hasil ukur keliling + 1 pintu + 3 jendela.
+- [docs/contoh_room2.json](docs/contoh_room2.json) — Room 2 hasil ukur keliling + 1 pintu + 3 jendela + kasur & lemari.
 
-## Di luar cakupan versi 1
+## Belum dikerjakan
 
-Perabot, material & warna, lantai 2, atap, profil jalan menanjak, render realistis, sinkron antarperangkat, akun pengguna. Model data sudah disiapkan agar bisa ditambah sebagai field opsional (lihat skema).
+Material & warna, lantai 2, atap, profil jalan menanjak, render realistis, sinkron antarperangkat, akun pengguna. Model data sudah disiapkan agar bisa ditambah sebagai field opsional (lihat skema).
