@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { emptyPlan, fmtArea, fmtCm } from '../src/model/plan';
 import type { Plan } from '../src/model/types';
 import { addWall, createNode, deleteNode, getNode, splitWallAtPoint, wallLength, weld } from '../src/geometry/walls';
-import { detectFaces, roomInnerPolygon, roomNetArea, syncRooms, innerEdgeLength } from '../src/geometry/rooms';
+import { detectFaces, roomInnerPolygon, roomNetArea, roomSides, syncRooms, innerEdgeLength, wallHeightInfo } from '../src/geometry/rooms';
 import { addRoomFromInnerPolygon, setWallLength } from '../src/geometry/edit';
 import { moveWall, nodeDragTarget, nodeMagnetLines, wallMoveTarget } from '../src/geometry/drag';
 import { closureError, distributeClosure, quadDiagonals, suggestQuadAngles, walkPoints } from '../src/geometry/walk';
-import { addOpening, makeOpening, placeOpeningAt, validateOpening, wallLayout } from '../src/geometry/openings';
+import { addOpening, leafHead, makeOpening, openingGroup, pasteOpenings, placeOpeningAt, updateOpening, validateOpening, wallLayout } from '../src/geometry/openings';
+import { openingStartFromA, setOpeningStartFromA } from '../src/geometry/walls';
 import { dist } from '../src/geometry/vec';
 
 /** Persegi panjang dari garis as (x0,y0)-(x1,y1), tembok tebal t. */
@@ -197,6 +198,203 @@ describe('geser badan tembok', () => {
     const { ws } = rect(plan, 0, 0, 300, 200);
     const t = wallMoveTarget(plan, ws[3].id, { x: -53.4, y: 37.2 }, false, 10);
     expect(t.delta).toEqual({ x: -53, y: 37 });
+  });
+});
+
+describe('bentang tembok lewat pemisah', () => {
+  /** Ruang 400 × 500; garis pemisah melintang di y = 150 memotong tembok barat & timur. */
+  function splitPlan(realWall = false) {
+    const plan = emptyPlan();
+    rect(plan, 0, 0, 400, 500, 10);
+    const a = createNode(plan, { x: 0, y: 150 });
+    const b = createNode(plan, { x: 400, y: 150 });
+    addWall(plan, a.id, b.id, realWall ? { thickness: 10 } : { kind: 'separator' });
+    weld(plan, 1);
+    syncRooms(plan);
+    const east = plan.walls.filter((w) => w.kind === 'wall' && plan.nodes.find((n) => n.id === w.nodeA)!.x === 400 && plan.nodes.find((n) => n.id === w.nodeB)!.x === 400);
+    const upper = east.find((w) => Math.max(...[w.nodeA, w.nodeB].map((id) => plan.nodes.find((n) => n.id === id)!.y)) === 500)!;
+    const lower = east.find((w) => w !== upper)!;
+    return { plan, upper, lower };
+  }
+  it('bukaan boleh melewati titik pemisah; tembok sebelah ikut berlubang', () => {
+    const { plan, upper, lower } = splitPlan();
+    expect(plan.rooms).toHaveLength(2);
+    // glass block di tembok atas (y 150..500) dengan tepi bawah di y = 100 (melewati titik y = 150)
+    const op = makeOpening('glass_block', upper.id, { width: 120, sill: 100, head: 200 });
+    plan.openings.push(op);
+    const [a] = [plan.nodes.find((n) => n.id === upper.nodeA)!];
+    setOpeningStartFromA(plan, op, a.y === 150 ? -50 : 400 - 100 - 120 + 0);
+    expect(validateOpening(plan, op)).toBeNull();
+    const Llow = wallLayout(plan, lower);
+    expect(Llow.pieces.some((p) => p.z0 === 200 || p.z1 === 100)).toBe(true); // tembok bawah berlubang
+    // bertumpuk dengan bukaan di tembok bawah → ditolak
+    expect(addOpening(plan, makeOpening('jendela', lower.id, { offset: 10, width: 120, sill: 90, head: 210 }))).toMatch(/bertumpuk/);
+  });
+  it('tembok sungguhan di titik itu tetap membatasi', () => {
+    const { plan, upper } = splitPlan(true);
+    const op = makeOpening('glass_block', upper.id, { width: 120, sill: 100, head: 200 });
+    plan.openings.push(op);
+    const a = plan.nodes.find((n) => n.id === upper.nodeA)!;
+    setOpeningStartFromA(plan, op, a.y === 150 ? -50 : 400 - 100 - 120);
+    expect(validateOpening(plan, op)).toMatch(/ujung tembok|negatif/);
+  });
+});
+
+describe('salin–tempel bukaan', () => {
+  it('jendela + ventilasi ditempel bersama di tembok lain, posisi relatif tetap', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 500, 400, 10);
+    const win = makeOpening('jendela', ws[0].id, { offset: 100, width: 120, sill: 90, head: 210 });
+    const vent = makeOpening('ventilasi', ws[0].id, { offset: 110, width: 100, sill: 210, head: 240 });
+    expect(addOpening(plan, win)).toBeNull();
+    expect(addOpening(plan, vent)).toBeNull();
+    const g = openingGroup(plan, win);
+    expect(g.map((x) => [x.op.type, x.rel])).toEqual([
+      ['jendela', 0],
+      ['ventilasi', 10],
+    ]);
+    // tembok timur (x = 500, y 0..400): tempel di tengah
+    const r = pasteOpenings(plan, ws[1].id, { x: 500, y: 200 }, g);
+    expect(r.error).toBeUndefined();
+    const [a, b] = r.ids!.map((id) => plan.openings.find((o) => o.id === id)!);
+    expect(a.wallId).toBe(ws[1].id);
+    expect(openingStartFromA(plan, b) - openingStartFromA(plan, a)).toBeCloseTo(10);
+    expect([a.width, a.sill, a.head, b.sill, b.head]).toEqual([120, 90, 210, 210, 240]);
+    expect(openingStartFromA(plan, a) + 60).toBeCloseTo(200);
+    // di dekat ujung: digeser masuk, tidak melewati sudut
+    const r2 = pasteOpenings(plan, ws[2].id, { x: 2, y: 400 }, g);
+    expect(r2.error).toBeUndefined();
+    // bertumpuk dengan yang sudah ada: gagal, tidak ada yang tertinggal
+    const n = plan.openings.length;
+    expect(pasteOpenings(plan, ws[1].id, { x: 500, y: 200 }, g).error).toMatch(/bertumpuk/);
+    expect(plan.openings).toHaveLength(n);
+  });
+  it('kelompok salinan: hanya yang bersentuhan tingginya, lekukan tidak ikut', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 500, 400, 15);
+    const gb = makeOpening('glass_block', ws[0].id, { offset: 100, width: 60, sill: 150, head: 210 });
+    const lek = makeOpening('lekukan', ws[0].id, { offset: 90, width: 80, sill: 0, head: 40 });
+    const vent = makeOpening('ventilasi', ws[0].id, { offset: 100, width: 60, sill: 240, head: 270 });
+    for (const o of [gb, lek, vent]) expect(addOpening(plan, o)).toBeNull();
+    // ventilasi berjarak 30 cm di atas glass block → tidak ikut; lekukan di bawah → tidak ikut
+    expect(openingGroup(plan, gb).map((g) => g.op.type)).toEqual(['glass_block']);
+    expect(openingGroup(plan, lek).map((g) => g.op.type)).toEqual(['lekukan']);
+    // ventilasi tepat di atas (ambang 210) → ikut
+    vent.sill = 210;
+    vent.head = 240;
+    expect(openingGroup(plan, gb).map((g) => g.op.type)).toEqual(['glass_block', 'ventilasi']);
+  });
+  it('tembok terlalu pendek ditolak', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 100, 400, 10);
+    const g = [{ op: makeOpening('jendela', ws[1].id, { width: 150 }), rel: 0 }];
+    expect(pasteOpenings(plan, ws[0].id, { x: 50, y: 0 }, g).error).toMatch(/terlalu pendek/);
+  });
+});
+
+describe('pagar', () => {
+  it('tinggi bawaan 150, tetap membatasi ruangan, boleh diberi gerbang', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 400, 300, 10);
+    Object.assign(ws[0], { kind: 'fence', fence: { style: 'bata_besi', plinth: 60 } });
+    syncRooms(plan);
+    expect(plan.rooms).toHaveLength(1);
+    expect(wallHeightInfo(plan, ws[0]).height).toBe(150);
+    // sisi dalam tetap dihitung dari muka pagar (tebal 10)
+    expect(roomNetArea(plan, plan.rooms[0])).toBeCloseTo(390 * 290);
+    expect(addOpening(plan, makeOpening('pintu', ws[0].id, { offset: 100, width: 120, head: 150 }))).toBeNull();
+    expect(addOpening(plan, makeOpening('pintu', ws[0].id, { offset: 250, width: 80, head: 210 }))).toMatch(/tinggi tembok/);
+  });
+});
+
+describe('pintu dengan ventilasi atas & exhaust', () => {
+  it('ventilasi atas menyatu: daun di bawahnya, minimal 60 cm; gagal = kembali persis', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 400, 300, 15);
+    const door = makeOpening('pintu', ws[0].id, { offset: 50 });
+    expect(addOpening(plan, door)).toBeNull();
+    expect(updateOpening(plan, door.id, { transom: { height: 30, kind: 'jalusi' }, head: 240 })).toBeNull();
+    expect(leafHead(door)).toBe(210);
+    expect(updateOpening(plan, door.id, { transom: { height: 200, kind: 'kaca' } })).toMatch(/daun pintu tinggal 40/);
+    expect(door.transom).toEqual({ height: 30, kind: 'jalusi' });
+    expect(updateOpening(plan, door.id, { transom: undefined, head: 210 })).toBeNull();
+    // gagal menambah field baru → field itu ikut hilang lagi
+    expect(updateOpening(plan, door.id, { transom: { height: 5, kind: 'kaca' } })).toMatch(/minimal 10/);
+    expect('transom' in door).toBe(false);
+    // jendela tidak memakai ventilasi atas menyatu
+    expect(leafHead({ ...door, type: 'jendela', transom: { height: 30, kind: 'kaca' } })).toBe(210);
+  });
+  it('exhaust: ukuran bawaan 25 × 25 di 200 cm', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 400, 300, 15);
+    const ex = makeOpening('exhaust', ws[0].id, { offset: 100 });
+    expect([ex.width, ex.sill, ex.head]).toEqual([25, 200, 225]);
+    expect(addOpening(plan, ex)).toBeNull();
+  });
+});
+
+describe('lekukan', () => {
+  it('ceruk: tembok 3D dilubangi (diisi saat digambar), 2D tetap utuh; kedalaman < tebal', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 400, 300, 15);
+    const op = makeOpening('lekukan', ws[0].id, { offset: 50 });
+    expect(op.recess).toEqual({ depth: 5, mode: 'masuk' });
+    expect(op.width).toBe(11);
+    expect(op.head).toBe(40);
+    expect(addOpening(plan, op)).toBeNull();
+    const L = wallLayout(plan, ws[0]);
+    expect(L.solids).toHaveLength(1); // denah 2D tidak terputus
+    expect(L.pieces.some((p) => p.z0 === 40)).toBe(true); // ada lubang 0–40 di 3D
+    op.recess = { depth: 15, mode: 'masuk' };
+    expect(validateOpening(plan, op)).toMatch(/tebal tembok/);
+    op.recess = { depth: 15, mode: 'menonjol' };
+    expect(validateOpening(plan, op)).toBeNull();
+    expect(wallLayout(plan, ws[0]).pieces.every((p) => p.z0 === 0)).toBe(true); // tonjolan tidak melubangi
+  });
+  it('boleh di bawah jendela; tidak boleh beririsan dengan pintu', () => {
+    const plan = emptyPlan();
+    const { ws } = rect(plan, 0, 0, 400, 300, 15);
+    expect(addOpening(plan, makeOpening('jendela', ws[0].id, { offset: 40, width: 100 }))).toBeNull();
+    expect(addOpening(plan, makeOpening('lekukan', ws[0].id, { offset: 60 }))).toBeNull();
+    expect(addOpening(plan, makeOpening('pintu', ws[0].id, { offset: 200 }))).toBeNull();
+    expect(addOpening(plan, makeOpening('lekukan', ws[0].id, { offset: 220 }))).toMatch(/bertumpuk/);
+  });
+});
+
+describe('sisi segaris (sambungan T)', () => {
+  /** Ruang 400 × 300 (as), tembok selatan dipotong titik x=150 tempat tembok ruangan bawah menyambung. */
+  function tPlan() {
+    const plan = emptyPlan();
+    const { ns, ws } = rect(plan, 0, 0, 400, 300);
+    const below = createNode(plan, { x: 150, y: -200 });
+    const mid = createNode(plan, { x: 150, y: -50 });
+    addWall(plan, mid.id, below.id);
+    const t = createNode(plan, { x: 150, y: 0 });
+    addWall(plan, t.id, mid.id);
+    weld(plan, 1);
+    syncRooms(plan);
+    const room = plan.rooms.find((r) => r.nodeIds.length === 5)!;
+    return { plan, room, ns, ws };
+  }
+  it('digabung jadi satu sisi; bisa dipisah', () => {
+    const { plan, room } = tPlan();
+    expect(room).toBeTruthy();
+    const sides = roomSides(plan, room);
+    expect(sides).toHaveLength(4);
+    const south = sides.find((s) => s.edges.length === 2)!;
+    expect(south.wallIds).toHaveLength(2);
+    expect(south.length).toBeCloseTo(390);
+    room.splitSides = true;
+    expect(roomSides(plan, room)).toHaveLength(5);
+  });
+  it('ubah panjang total: potongan ujung seberang yang berubah', () => {
+    const { plan, room } = tPlan();
+    const south = roomSides(plan, room).find((s) => s.edges.length === 2)!;
+    const last = south.edges[1];
+    // tahan ujung awal (barat): potongan timur memanjang 50 cm
+    setWallLength(plan, last.wallId!, last.length + 50, last.a, room.id);
+    const after = roomSides(plan, plan.rooms.find((r) => r.id === room.id)!).find((s) => s.edges.length === 2)!;
+    expect(after.length).toBeCloseTo(440);
   });
 });
 

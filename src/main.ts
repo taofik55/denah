@@ -13,7 +13,7 @@ import { Editor2D, Tool } from './ui/editor2d';
 import { View3D } from './ui/view3d';
 import { WalkPanel } from './ui/walkPanel';
 import { Panel, deleteSelection } from './ui/panel';
-import { promptText, toast } from './ui/dialogs';
+import { esc, promptText, toast } from './ui/dialogs';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -44,6 +44,9 @@ const walk = new WalkPanel(store, editor);
 const panel = new Panel($('#panel'), store, editor, walk, { kind: projectKind });
 editor.thickness = store.plan.settings.defaultWallThickness;
 view3d.onDragged = (msg) => toast(msg, 'ok');
+view3d.onBeforeDragCommit = (p) => editor.refitFurniture(p);
+view3d.isPasting = () => editor.tool === 'paste';
+view3d.onPaste = (wallId, p) => editor.pasteAt(wallId, p);
 
 function syncProjectUI() {
   const info = projects.get(projectId);
@@ -157,7 +160,17 @@ function renderToolOpts() {
           ${[90, 45, 0].map((a) => `<button type="button" data-angle="${a}" class="${editor.angleMode === a ? 'on' : ''}">${a ? `${a}°` : 'Bebas'}</button>`).join('')}
         </div>
         <label class="mini">Tebal <input type="number" inputmode="decimal" step="any" data-o="thick" value="${editor.thickness}" /></label>
-        <label class="chk"><input type="checkbox" data-o="sep" ${editor.separator ? 'checked' : ''}/> Pemisah ruang</label>
+        <div class="seg" title="Jenis tembok baru">
+          ${(
+            [
+              ['wall', 'Tembok'],
+              ['fence', 'Pagar'],
+              ['separator', 'Pemisah'],
+            ] as const
+          )
+            .map(([k, l]) => `<button type="button" data-wkind="${k}" class="${editor.wallKind === k ? 'on' : ''}">${l}</button>`)
+            .join('')}
+        </div>
         <span class="divider"></span>
         <label class="mini">Panjang <input type="number" inputmode="decimal" step="any" data-o="len" placeholder="cm" /></label>
         <div class="seg arrows" title="Tambah tembok sepanjang angka ke arah ini">
@@ -178,7 +191,12 @@ function renderToolOpts() {
         const v = parseFloat((e.target as HTMLInputElement).value);
         if (v > 0) editor.thickness = v;
       });
-      el.querySelector<HTMLInputElement>('[data-o="sep"]')!.addEventListener('change', (e) => (editor.separator = (e.target as HTMLInputElement).checked));
+      el.querySelectorAll<HTMLButtonElement>('[data-wkind]').forEach((b) =>
+        b.addEventListener('click', () => {
+          editor.wallKind = b.dataset.wkind as typeof editor.wallKind;
+          renderToolOpts();
+        }),
+      );
       {
         const len = el.querySelector<HTMLInputElement>('[data-o="len"]')!;
         const val = () => parseFloat(len.value.replace(',', '.'));
@@ -223,6 +241,15 @@ function renderToolOpts() {
       sizeIn('width', '[data-o="opw"]');
       sizeIn('height', '[data-o="oph"]');
       break;
+    case 'paste': {
+      const c = editor.clip;
+      el.innerHTML = `<span class="hint">Mode tempel: <b>${esc(c?.label ?? '-')}</b>. ${
+        c?.kind === 'openings' ? 'Ketuk tembok tempat menempel (posisi bisa digeser lagi).' : 'Ketuk denah tempat menempel.'
+      } Bisa berkali-kali.</span>
+        <button type="button" data-o="pdone">Selesai (Esc)</button>`;
+      el.querySelector('[data-o="pdone"]')!.addEventListener('click', () => setTool('select'));
+      break;
+    }
     case 'walk':
       el.innerHTML = `<span class="hint">Ketuk denah untuk titik awal (sudut dalam ruangan), lalu isi panjang & belok di panel.</span>`;
       break;
@@ -398,6 +425,12 @@ const actions: Record<string, () => void | Promise<void>> = {
         '• Ukur keliling (U): ketuk sudut awal, isi panjang + belok berurutan, cek selisih & diagonal, lalu Buat ruangan.',
         '• Perabot (P): pilih jenis, ketuk denah. Seret untuk memindah (menempel ke tembok), R = putar 90°. Ukuran & detail di panel.',
         '• Zona lantai (Perabot → Lantai & taman): rumput sintetis, koral, deck, dll. Mis. strip 1 m di dapur: dalam 100 cm, nempel tembok.',
+        '• Jalan (simulasi): panel Denah → Jalan. Pilih sisi, arah turun, kemiringan (° atau %), tinggi jalan relatif lantai.',
+        '• Tangga: Perabot → Tangga (lurus / L / U). Atur tapak, tinggi naik, lebar jalur, bordes, pegangan di panel; panel menghitung optrede & antrede.',
+        '• Salin & tempel: pilih bukaan/perabot → Ctrl+C → Ctrl+V → ketuk tembok/denah tujuan (berkali-kali, Esc selesai). Jendela + ventilasi di atasnya ikut tersalin.',
+        '• Pagar: di alat Tembok pilih Pagar, atau ubah tembok di panel (gaya besi / bata + besi / kayu, tinggi bawaan 150 cm). Bisa diberi gerbang lewat bukaan.',
+        '• Pintu: Ventilasi atas (Jalusi/Kaca mati) menyatu di kusen, atur di panel pintu. Exhaust fan ada di jenis bukaan.',
+        '• Lekukan: pilih tembok → + Lekukan (ceruk/tonjolan). Atur lebar, tinggi, ambang, kedalaman, masuk/menonjol, dan muka tembok di panel.',
         '• Atap ruangan di panel ruangan: Dak / Terbuka / Kanopi bening. Sebagian ruangan: pisahkan dulu dengan Pemisah.',
         '',
         'PROYEK',
@@ -408,7 +441,7 @@ const actions: Record<string, () => void | Promise<void>> = {
         '• Ctrl+Z / Ctrl+Y: undo / redo · Delete: hapus pilihan · Esc: selesai/batal',
         '• Spasi + seret atau tombol tengah mouse: geser denah · roda mouse: zoom',
         '• 3D mode Jalan: WASD / panah, Shift = cepat, Q/E = putar, seret = lihat sekeliling',
-        '• 3D: ketuk bukaan untuk memilih, lalu seret untuk menggeser (jendela/ventilasi juga naik-turun, bisa pindah tembok). Titik biru kiri/kanan = lebar, atas/bawah = tinggi.',
+        '• 3D: ketuk bukaan untuk memilih, lalu seret untuk menggeser (jendela/ventilasi/roster juga naik-turun, bisa pindah tembok). Titik biru kiri/kanan = lebar, atas/bawah = tinggi.',
         '',
         'KOORDINAT',
         '• x = barat→timur (depan→belakang), y = selatan→utara, z = tinggi. Satuan input cm, ekspor meter.',
@@ -460,6 +493,20 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && k === 'y') {
     e.preventDefault();
     store.redo();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === 'c') {
+    const c = editor.copySelection();
+    if (c) {
+      e.preventDefault();
+      toast(`Disalin: ${c.label}. Ctrl+V lalu ketuk ${c.kind === 'openings' ? 'tembok' : 'denah'} untuk menempel.`, 'ok');
+    }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === 'v') {
+    e.preventDefault();
+    if (editor.clip) setTool('paste');
+    else toast('Belum ada yang disalin. Pilih bukaan/perabot lalu Ctrl+C.', 'warn');
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;

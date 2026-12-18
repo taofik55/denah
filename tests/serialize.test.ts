@@ -111,10 +111,23 @@ describe('ekspor → impor', () => {
     };
     const plan = migrate(v2);
     expect(plan.rooms[0].roof).toBe('terbuka');
+    Object.assign(plan.walls[0], { kind: 'fence', fence: { style: 'kayu', plinth: 40 } });
+    const exw = exportPlan(plan) as { walls: { kind: string; fence?: unknown }[] };
+    expect(exw.walls[0]).toMatchObject({ kind: 'fence', fence: { style: 'kayu', plinth: 0.4 } });
+    expect(importJSON(exportJSON(plan)).walls[0]).toMatchObject({ kind: 'fence', fence: { style: 'kayu', plinth: 40 } });
+    Object.assign(plan.walls[0], { kind: 'wall', fence: undefined });
     plan.rooms[0].roof = 'kanopi';
     const back = importJSON(exportJSON(plan));
     expect(back.rooms[0].roof).toBe('kanopi');
     expect(back.openings[0].type).toBe('pintu_geser');
+    back.openings[0] = { ...back.openings[0], type: 'lekukan', width: 11, sill: 0, head: 40, recess: { depth: 7, mode: 'menonjol' } };
+    const ex = exportPlan(back) as { openings: { recess?: { depth: number } }[] };
+    expect(ex.openings[0].recess).toEqual({ depth: 0.07, mode: 'menonjol' });
+    expect(importJSON(exportJSON(back)).openings[0].recess).toEqual({ depth: 7, mode: 'menonjol' });
+    back.openings[0] = { ...back.openings[0], type: 'pintu', width: 80, sill: 0, head: 240, recess: undefined, transom: { height: 30, kind: 'kaca' } };
+    const ex2 = exportPlan(back) as { openings: { transom?: unknown }[] };
+    expect(ex2.openings[0].transom).toEqual({ height: 0.3, kind: 'kaca' });
+    expect(importJSON(exportJSON(back)).openings[0].transom).toEqual({ height: 30, kind: 'kaca' });
     expect(migrate({ ...v2, openings: [{ ...v2.openings[0], type: 'aneh' }] }).openings[0].type).toBe('pintu');
   });
 

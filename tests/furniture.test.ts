@@ -3,6 +3,9 @@ import { emptyPlan, sandboxPlan } from '../src/model/plan';
 import { FURNITURE, FURNITURE_TYPE_LIST } from '../src/model/furniture';
 import { exportJSON, exportPlan, importJSON, migrate } from '../src/model/serialize';
 import { addRoomFromInnerPolygon } from '../src/geometry/edit';
+import { setOpeningStartFromA, wallEnds } from '../src/geometry/walls';
+import { addOpening, makeOpening } from '../src/geometry/openings';
+import { stairInfo, stairLayout, stairSteps } from '../src/geometry/stairs';
 import {
   furnitureBase,
   furnitureCorners,
@@ -11,6 +14,99 @@ import {
   snapFurnitureToWalls,
   updateFurniture,
 } from '../src/geometry/furniture';
+
+/** Tonjolan 40 cm di kaki tembok selatan (dalam 11 cm, x 50..250), menghadap ruangan. */
+function withLedge() {
+  const plan = room();
+  const south = plan.walls.find((w) => {
+    const [a, b] = wallEnds(plan, w);
+    return a.y < 0 && b.y < 0;
+  })!;
+  const [a, b] = wallEnds(plan, south);
+  const side = b.x > a.x ? 'left' : 'right'; // muka yang menghadap +y (ruangan)
+  const op = makeOpening('lekukan', south.id, { width: 200, recess: { depth: 11, mode: 'menonjol' }, swing: { side, hinge: 'A' } });
+  expect(addOpening(plan, op)).toBeNull();
+  setOpeningStartFromA(plan, op, b.x > a.x ? 50 - a.x : a.x - 250);
+  return plan;
+}
+
+describe('tonjolan tembok sebagai penghalang perabot', () => {
+  it('kasur didorong keluar sejauh tonjolan', () => {
+    const plan = withLedge();
+    const bed = makeFurniture('kasur', { x: 150, y: 120 });
+    const sn = snapFurnitureToWalls(plan, bed, { x: 150, y: 105 }, 20, true);
+    expect(sn.rotation).toBe(180);
+    expect(sn.p.y).toBeCloseTo(11 + 100);
+  });
+  it('lemari gantung di atas tonjolan tetap menempel tembok', () => {
+    const plan = withLedge();
+    const cab = makeFurniture('lemari', { x: 150, y: 40 }, { elevation: 150, height: 60, depth: 35 });
+    const sn = snapFurnitureToWalls(plan, cab, { x: 150, y: 20 }, 20, true);
+    expect(sn.p.y).toBeCloseTo(17.5);
+  });
+  it('di luar rentang tonjolan tidak terpengaruh', () => {
+    const plan = withLedge();
+    const k = makeFurniture('kotak', { x: 280, y: 30 }, { width: 30, depth: 30 });
+    expect(snapFurnitureToWalls(plan, k, { x: 280, y: 20 }, 20, true).p.y).toBeCloseTo(15);
+  });
+});
+
+describe('tangga', () => {
+  it('L: bordes di sudut, jumlah anak tangga dari tinggi, injakan naik terus', () => {
+    const t = makeFurniture('tangga', { x: 0, y: 0 });
+    const s = stairInfo(t);
+    expect(s.total).toBe(17); // 300 / 17,5
+    expect(s.rise).toBeCloseTo(300 / 17);
+    expect(s.stepsBeforeLanding! + 1 + (s.total - 1 - s.stepsBeforeLanding!)).toBe(17);
+    const L = stairLayout(t);
+    const steps = stairSteps(L);
+    expect(steps).toHaveLength(16);
+    // tinggi naik monoton dan anak tangga terakhir = tinggi penuh
+    for (let i = 1; i < steps.length; i++) expect(steps[i].z).toBeGreaterThanOrEqual(steps[i - 1].z);
+    expect(steps[steps.length - 1].z).toBeCloseTo(300);
+    expect(L.landing!.z).toBeCloseTo((s.stepsBeforeLanding! + 1) * s.rise);
+    // semua potongan di dalam tapak (tanpa pegangan yang menonjol)
+    const parts = furnitureParts({ ...t, params: { ...t.params, pegangan: 0 } });
+    for (const p of parts) {
+      expect(p.min[0]).toBeGreaterThanOrEqual(-120 - 1e-6);
+      expect(p.max[0]).toBeLessThanOrEqual(120 + 1e-6);
+      expect(p.min[1]).toBeGreaterThanOrEqual(-170 - 1e-6);
+      expect(p.max[1]).toBeLessThanOrEqual(170 + 1e-6);
+    }
+    // ukuran bawaan nyaman
+    expect(s.comfort).toBeGreaterThanOrEqual(60);
+    expect(s.comfort).toBeLessThanOrEqual(66);
+  });
+  it('melayang beton: tanpa penopang, injakan masuk ke dinding', () => {
+    const t = makeFurniture('tangga', { x: 0, y: 0 }, { params: { bentuk: 1, massif: 2, pegangan: 0 } });
+    const parts = furnitureParts(t);
+    expect(parts.some((p) => p.mat === 'gelap')).toBe(false); // tanpa rangka/tiang
+    expect(Math.min(...parts.map((p) => p.min[0]))).toBeCloseTo(-125); // tertanam 5 cm di dinding kiri
+    expect(Math.max(...parts.map((p) => p.max[1]))).toBeCloseTo(175); // dan dinding belakang
+    // tidak ada yang menyentuh lantai kecuali anak tangga pertama yang memang rendah
+    expect(parts.filter((p) => p.min[2] === 0).length).toBeLessThanOrEqual(2);
+  });
+  it('tangga boleh menembus tonjolan tembok', () => {
+    const plan = withLedge();
+    const t = makeFurniture('tangga', { x: 200, y: 150 }, { width: 100, depth: 300, params: { bentuk: 0 } });
+    const sn = snapFurnitureToWalls(plan, t, { x: 200, y: 140 }, 20, true);
+    expect(sn.p.y).toBeCloseTo(150); // menempel muka tembok (y = 0), tidak didorong tonjolan 11 cm
+    // perabot biasa di tempat yang sama tetap didorong
+    const k = makeFurniture('kotak', { x: 200, y: 150 }, { width: 100, depth: 300 });
+    expect(snapFurnitureToWalls(plan, k, { x: 200, y: 140 }, 20, true).p.y).toBeCloseTo(161);
+  });
+  it('bordes manual, lurus, dan U', () => {
+    const t = makeFurniture('tangga', { x: 0, y: 0 }, { params: { bentuk: 1, bordes: 5 } });
+    expect(stairInfo(t).stepsBeforeLanding).toBe(5);
+    const lurus = makeFurniture('tangga', { x: 0, y: 0 }, { width: 100, depth: 420, params: { bentuk: 0 } });
+    expect(stairInfo(lurus).stepsBeforeLanding).toBeNull();
+    expect(stairInfo(lurus).treads[0]).toBeCloseTo(420 / 17);
+    const u = makeFurniture('tangga', { x: 0, y: 0 }, { width: 200, depth: 300, params: { bentuk: 2 } });
+    const L = stairLayout(u);
+    expect(L.flights[1].dir).toBe(-1);
+    expect(stairSteps(L)[stairSteps(L).length - 1].y0).toBeCloseTo(-150);
+  });
+});
 
 describe('zona lantai', () => {
   it('bahan menentukan material 3D; tipis di lantai', () => {

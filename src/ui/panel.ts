@@ -1,16 +1,32 @@
 // Panel properti: ringkasan denah, ruangan, tembok, titik, bukaan.
-import type { Furniture, FurnitureType, Opening, OpeningType, Plan, RoofType, Room, RoomType, Wall } from '../model/types';
+import type { Compass, FenceStyle, Furniture, FurnitureType, Opening, OpeningType, Plan, Road, RoofType, Room, RoomType, Wall } from '../model/types';
+import { alongOptions, defaultRoad, gradePct, roadGeom } from '../geometry/road';
 import type { ProjectKind } from '../model/projects';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, paramValue } from '../model/furniture';
 import { defaultFurnitureName, getFurniture, normAngle, updateFurniture } from '../geometry/furniture';
+import { stairInfo } from '../geometry/stairs';
+
+/** Ringkasan hitungan tangga: jumlah anak tangga, optrede, antrede, dan cek kenyamanan. */
+function stairHint(f: Furniture): string {
+  const s = stairInfo(f);
+  const c = s.comfort;
+  const ok = c >= 58 && c <= 66 && s.rise <= 20 && Math.min(...s.treads) >= 22;
+  const treads = [...new Set(s.treads.map((t) => fmtCm(t)))].join(' / ');
+  return `<div class="stat"><span>Anak tangga</span><b>${s.total}${s.stepsBeforeLanding != null ? ` (${s.stepsBeforeLanding} + bordes + ${s.total - 1 - s.stepsBeforeLanding})` : ''}</b></div>
+    <div class="stat"><span>Tinggi tiap anak tangga (optrede)</span><b>${fmtCm(s.rise)} cm</b></div>
+    <div class="stat"><span>Dalam injakan (antrede)</span><b>${treads} cm</b></div>
+    <p class="hint">${ok ? '✓ Nyaman' : '⚠ Kurang nyaman'}: 2 × optrede + antrede = ${fmtCm(c)} cm (ideal 60–65, optrede ≤ 20, antrede ≥ 22).
+    Tinggi perabot = tinggi naik (lantai ke lantai atas). Naik dimulai dari titik biru di sisi depan, panah = arah naik. Perbesar tapak atau ubah bordes bila kurang nyaman.</p>`;
+}
 import type { Store } from '../model/store';
 import type { Editor2D } from './editor2d';
 import type { WalkPanel } from './walkPanel';
-import { OPENING_TYPES, OPENING_TYPE_LIST, ROOF_TYPES, ROOM_TYPES, defaultRoof, fmtArea, fmtCm } from '../model/plan';
+import { DEFAULT_FENCE, FENCE_HEIGHT, FENCE_STYLES, OPENING_TYPES, OPENING_TYPE_LIST, ROOF_TYPES, ROOM_TYPES, defaultRoof, fmtArea, fmtCm } from '../model/plan';
 import { V, left, lerp, norm, round2, sub } from '../geometry/vec';
 import { perimeter, polygonArea } from '../geometry/polygon';
-import { quadDiagonalsCompass, roomAtPoint, roomEdges, roomInnerPolygon, roomsOfWall, wallHeightInfo } from '../geometry/rooms';
-import { addOpening, makeOpening, placeOpeningAt, stackedWith, updateOpening } from '../geometry/openings';
+import { buildingOutline, fitLotToBuilding, outlineArea } from '../geometry/outline';
+import { quadDiagonalsCompass, roomAtPoint, roomEdges, roomHasCollinearEdges, roomInnerPolygon, roomSides, roomsOfWall, wallHeightInfo } from '../geometry/rooms';
+import { addOpening, canHaveTransom, leafHead, makeOpening, placeOpeningAt, recessOf, stackedWith, updateOpening } from '../geometry/openings';
 import {
   deleteNode,
   deleteWall,
@@ -86,6 +102,79 @@ export class Panel {
   }
   private click(a: string, fn: (v: string, el: HTMLElement) => void) {
     this.handlers.set(`click:${a}`, fn);
+  }
+
+  private roadHtml(plan: Plan): string {
+    const r = plan.road;
+    if (!r)
+      return `<p class="hint">Tampilkan jalan di depan kavling untuk melihat beda tinggi (jalan menurun) di 2D & 3D.</p>
+        <div class="row"><button type="button" data-a="roadon">+ Tampilkan jalan</button></div>`;
+    const g = roadGeom(plan);
+    const sides = (['barat', 'timur', 'utara', 'selatan'] as Compass[])
+      .map((s) => `<button type="button" data-a="roadside" data-v="${s}" class="${s === r.side ? 'on' : ''}">${s}</button>`)
+      .join('');
+    const downs = alongOptions(r.side)
+      .map((s) => `<button type="button" data-a="roaddown" data-v="${s}" class="${s === r.downTo ? 'on' : ''}">ke ${s}</button>`)
+      .join('');
+    let info = '<p class="hint">Belum ada kavling/denah untuk menempatkan jalan.</p>';
+    if (g) {
+      const name = (p: V) => {
+        const d = sub(p, g.mid);
+        return Math.abs(d.x) >= Math.abs(d.y) ? (d.x < 0 ? 'barat' : 'timur') : d.y < 0 ? 'selatan' : 'utara';
+      };
+      const sgn = (z: number) => `${z > 0 ? '+' : z < 0 ? '−' : '±'}${fmtCm(Math.abs(z))}`;
+      const L = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
+      info = `<div class="stat"><span>Jalan di depan ujung ${name(g.a)}</span><b>${sgn(g.edgeZ[0])} cm</b></div>
+        <div class="stat"><span>Jalan di depan ujung ${name(g.b)}</span><b>${sgn(g.edgeZ[1])} cm</b></div>
+        <p class="hint">Relatif lantai dalam (0). Beda ${fmtCm(Math.abs(g.edgeZ[0] - g.edgeZ[1]))} cm sepanjang sisi kavling ${fmtCm(L)} cm.
+        Kemiringan ${fmtCm(r.slope)}° = ${fmtCm(gradePct(r.slope))}%. Talud ditampilkan di batas kavling bila jalan lebih rendah.</p>`;
+    }
+    return `
+      <div class="field"><span>Jalan di sisi</span><div class="seg">${sides}</div></div>
+      <div class="field"><span>Jalan menurun</span><div class="seg">${downs}</div></div>
+      <div class="row">
+        ${field('Kemiringan (°)', numIn('roadslope', r.slope))}
+        ${field('atau (%)', numIn('roadpct', Math.round(gradePct(r.slope) * 100) / 100))}
+      </div>
+      ${field('Tinggi jalan di depan tengah kavling (cm, relatif lantai; minus = lebih rendah)', numIn('roadlvl', r.level))}
+      <div class="row">
+        ${field('Lebar jalan (cm)', numIn('roadw', r.width))}
+        ${field('Bahu/selokan (cm)', numIn('roadgap', r.gap))}
+      </div>
+      ${info}
+      <div class="row"><button type="button" class="danger" data-a="roadoff">Sembunyikan jalan</button></div>`;
+  }
+
+  private bindRoad(plan: Plan) {
+    const setRoad = (patch: Partial<Road>) => this.commit((p) => void (p.road = { ...(p.road ?? defaultRoad()), ...patch }));
+    this.click('roadon', () => this.commit((p) => void (p.road = defaultRoad())));
+    this.click('roadoff', () => this.commit((p) => void (p.road = null)));
+    this.click('roadside', (v) => {
+      const side = v as Compass;
+      const opts = alongOptions(side);
+      setRoad({ side, downTo: opts.includes(plan.road?.downTo ?? opts[0]) ? plan.road!.downTo : opts[0] });
+    });
+    this.click('roaddown', (v) => setRoad({ downTo: v as Compass }));
+    const num = (key: string, fn: (n: number) => Partial<Road> | null) =>
+      this.on(key, (v) => {
+        const n = parseNum(v);
+        if (n == null) return;
+        const patch = fn(n);
+        if (patch) setRoad(patch);
+      });
+    num('roadslope', (n) => (n >= 0 && n <= 45 ? { slope: n } : null));
+    num('roadpct', (n) => (n >= 0 && n <= 100 ? { slope: Math.round(((Math.atan(n / 100) * 180) / Math.PI) * 100) / 100 } : null));
+    num('roadlvl', (n) => ({ level: n }));
+    num('roadw', (n) => (n > 0 ? { width: n } : null));
+    num('roadgap', (n) => (n >= 0 ? { gap: n } : null));
+  }
+
+  /** Salin pilihan lalu masuk mode tempel (ketuk tembok/denah tujuan). */
+  private copyAndPaste() {
+    const c = this.editor.copySelection();
+    if (!c) return;
+    this.editor.setTool('paste');
+    toast(`Disalin: ${c.label}. Ketuk ${c.kind === 'openings' ? 'tembok' : 'denah'} tujuan untuk menempel (bisa berkali-kali).`, 'ok');
   }
 
   private commit(fn: (p: Plan) => void | string | null) {
@@ -168,6 +257,20 @@ export class Panel {
         ${lot}
         ${lp.length >= 3 ? '<div class="row"><button type="button" data-a="lotadd">+ Titik kavling</button></div>' : ''}`
       : `<p class="hint">Garis depan miring x = y / 7,5. Ubah titik 2–3 setelah tembok timur diukur.</p>${lot}`;
+    // Luas kavling vs tapak bangunan, dan tombol menyesuaikan kavling dengan bangunan.
+    const outline = buildingOutline(plan);
+    const lotArea = lp.length >= 3 ? polygonArea(lp.map(([x, y]) => ({ x, y }))) : 0;
+    const fitHtml = `
+      ${lp.length >= 3 ? `<div class="stat"><span>Luas kavling</span><b>${fmtArea(lotArea)} m²</b></div>` : ''}
+      ${outline ? `<div class="stat"><span>Luas tapak bangunan (muka luar tembok)</span><b>${fmtArea(outlineArea(outline))} m²</b></div>` : ''}
+      ${
+        outline
+          ? `<p class="hint">Kavling bisa disamakan dengan garis luar bangunan (semua ruangan termasuk teras/carport), ditambah jarak di sekeliling bila perlu.</p>
+             <div class="row">${field('Jarak tambahan (cm)', numIn('lotmargin', plan.lot.follow?.margin ?? 0))}</div>
+             <label class="check"><input type="checkbox" data-f="lotfollow" ${plan.lot.follow ? 'checked' : ''}/> Ikuti bangunan otomatis (kavling berubah tiap denah diubah)</label>
+             ${plan.lot.follow ? '' : '<div class="row"><button type="button" data-a="lotfit">Sesuaikan kavling dengan bangunan</button></div>'}`
+          : ''
+      }`;
     const furnRows = plan.furniture
       .map((f) => {
         const r = roomAtPoint(plan, f);
@@ -195,8 +298,14 @@ export class Panel {
       </details>
       <details>
         <summary>Kavling (cm)</summary>
-        ${lotHtml}
+        ${fitHtml}
+        ${plan.lot.follow ? '<p class="hint">Titik kavling dihitung otomatis dari bangunan. Matikan <b>Ikuti bangunan otomatis</b> untuk mengubahnya manual.</p>' : lotHtml}
+      </details>
+      <details ${plan.road ? 'open' : ''}>
+        <summary>Jalan (simulasi)</summary>
+        ${this.roadHtml(plan)}
       </details>`;
+    this.bindRoad(plan);
     this.click('room', (id) => this.store.select({ kind: 'room', id }));
     this.click('furn', (id) => this.store.select({ kind: 'furniture', id }));
     this.click('lotrect', () => {
@@ -215,6 +324,25 @@ export class Panel {
       });
     });
     this.click('lotnone', () => this.commit((p) => void (p.lot.polygon = [])));
+    this.on('lotfollow', (v) => {
+      const m = Math.max(0, parseNum(this.el.querySelector<HTMLInputElement>('[data-f="lotmargin"]')?.value ?? '0') ?? 0);
+      this.commit((p) => {
+        p.lot.follow = v === 'true' ? { margin: m } : null;
+        if (p.lot.follow && !fitLotToBuilding(p, m)) return 'Belum ada ruangan untuk dijadikan acuan kavling.';
+      });
+    });
+    this.on('lotmargin', (v) => {
+      const m = parseNum(v);
+      if (m == null || m < 0 || !this.store.plan.lot.follow) return;
+      this.commit((p) => void (p.lot.follow = { margin: m }));
+    });
+    this.click('lotfit', () => {
+      const m = parseNum(this.el.querySelector<HTMLInputElement>('[data-f="lotmargin"]')?.value ?? '0') ?? 0;
+      const poly = buildingOutline(this.store.plan, Math.max(0, m));
+      if (!poly) return toast('Belum ada ruangan untuk dijadikan acuan kavling.', 'warn');
+      this.commit((p) => void (p.lot.polygon = poly.map((q) => [round2(q.x), round2(q.y)] as [number, number])));
+      toast(`Kavling disesuaikan: ${poly.length} titik, ${fmtArea(polygonArea(poly))} m². Batalkan dengan Undo.`, 'ok');
+    });
     this.click('lotdel', (v) => this.commit((p) => void p.lot.polygon.splice(Number(v), 1)));
     this.click('lotadd', () =>
       this.commit((p) => {
@@ -245,18 +373,27 @@ export class Panel {
   private renderRoom(plan: Plan, r: Room) {
     const inner = roomInnerPolygon(plan, r);
     const area = polygonArea(inner);
-    const edges = roomEdges(plan, r);
-    const diag = quadDiagonalsCompass(inner);
+    const sides = roomSides(plan, r);
+    // Sisi segaris yang digabung: diagonal dihitung dari sudut sungguhan (4 sisi = segi empat).
+    const diag = quadDiagonalsCompass(sides.length === 4 ? sides.map((s) => s.innerA) : inner);
+    const canMerge = roomHasCollinearEdges(plan, r);
     const md = r.measuredDiagonals ?? [null, null];
     const typeOpts = ROOM_TYPES.map((t) => `<option value="${t.value}" ${t.value === r.type ? 'selected' : ''}>${t.label}</option>`).join('');
-    const edgeRows = edges
-      .filter((e) => e.wallId)
+    const edgeRows = sides
+      .filter((s) => s.wallIds.length)
       .map(
-        (e) =>
-          `<button type="button" class="list-item" data-a="edge" data-v="${e.wallId}">
-            <span>Sisi ${sideName(e.innerA, e.innerB)}</span><span><b>${fmtCm(e.length)}</b> cm ✎</span></button>`,
+        (s) =>
+          `<button type="button" class="list-item" data-a="edge" data-v="${s.wallIds[0]}">
+            <span>Sisi ${sideName(s.innerA, s.innerB)}${s.edges.length > 1 ? ` <span class="muted">(${s.edges.map((e) => fmtCm(e.length)).join(' + ')})</span>` : ''}</span><span><b>${fmtCm(s.length)}</b> cm ✎</span></button>`,
       )
       .join('');
+    const splitHtml = canMerge
+      ? `<div class="field"><span>Sisi segaris (terpotong sambungan tembok)</span>
+          <div class="seg">
+            <button type="button" data-a="split" data-v="0" class="${r.splitSides ? '' : 'on'}">Gabung</button>
+            <button type="button" data-a="split" data-v="1" class="${r.splitSides ? 'on' : ''}">Pisah per tembok</button>
+          </div></div>`
+      : '';
     const diagHtml = diag
       ? `<div class="field"><span>Diagonal (cm) — hitungan vs ukur</span>
           <div class="row">
@@ -284,6 +421,7 @@ export class Panel {
       <label class="check big"><input type="checkbox" data-f="measured" ${r.measured ? 'checked' : ''}/> Sudah diukur</label>
       <h3>Ukuran sisi dalam</h3>
       <p class="hint">Ketuk untuk mengetik panjang baru (plester ke plester).</p>
+      ${splitHtml}
       <div class="list">${edgeRows}</div>
       ${diagHtml}
       ${field('Catatan', `<textarea data-f="notes" rows="3">${esc(r.notes)}</textarea>`)}
@@ -313,7 +451,8 @@ export class Panel {
     };
     this.on('d0', setDiag(0));
     this.on('d1', setDiag(1));
-    this.click('edge', (wallId) => void this.editor.editWallLength(wallId, r.id));
+    this.click('edge', (wallId) => void this.editor.editSideLength(wallId, r.id));
+    this.click('split', (v) => set({ splitSides: v === '1' }));
     this.click('close', () => this.store.select(null));
   }
 
@@ -335,19 +474,30 @@ export class Panel {
     const opRows = ops
       .map((o) => `<button type="button" class="list-item" data-a="op" data-v="${o.id}"><span>${OPENING_TYPES[o.type].label}</span><span class="muted">${fmtCm(o.width)} cm</span></button>`)
       .join('');
-    const isWall = w.kind === 'wall';
+    // isWall = punya badan (tembok atau pagar); pemisah tidak.
+    const isWall = w.kind !== 'separator';
+    const isFence = w.kind === 'fence';
+    const fs = w.fence ?? DEFAULT_FENCE;
+    const fenceHtml = isFence
+      ? `<div class="field"><span>Gaya pagar</span><div class="seg">${FENCE_STYLES.map(
+          (s) => `<button type="button" data-a="fstyle" data-v="${s.value}" class="${s.value === fs.style ? 'on' : ''}">${s.label}</button>`,
+        ).join('')}</div></div>
+        ${fs.style === 'bata_besi' ? field('Tinggi tembok bawah (cm)', numIn('plinth', fs.plinth)) : ''}`
+      : '';
     this.el.innerHTML = `
-      <h2>${isWall ? 'Tembok' : 'Pemisah ruang'}</h2>
+      <h2>${isFence ? 'Pagar' : isWall ? 'Tembok' : 'Pemisah ruang'}</h2>
       <div class="seg">
-        <button type="button" data-a="kind" data-v="wall" class="${isWall ? 'on' : ''}">Tembok</button>
+        <button type="button" data-a="kind" data-v="wall" class="${w.kind === 'wall' ? 'on' : ''}">Tembok</button>
+        <button type="button" data-a="kind" data-v="fence" class="${isFence ? 'on' : ''}">Pagar</button>
         <button type="button" data-a="kind" data-v="separator" class="${!isWall ? 'on' : ''}">Pemisah (tanpa tembok)</button>
       </div>
+      ${fenceHtml}
       <div class="list">
         <button type="button" class="list-item" data-a="edge" data-v=""><span>Panjang as (${endCompass(plan, w, 'A')}–${endCompass(plan, w, 'B')})</span><span><b>${fmtCm(L)}</b> cm ✎</span></button>
         ${sideRows}
       </div>
       ${isWall ? field('Tebal (cm)', numIn('thick', w.thickness)) : ''}
-      ${isWall ? field('Tinggi (cm) — kosong = ikut plafon', numIn('height', w.height, `otomatis (${Math.round(hi.height)})`)) : ''}
+      ${isWall ? field(isFence ? `Tinggi (cm) — kosong = ${FENCE_HEIGHT}` : 'Tinggi (cm) — kosong = ikut plafon', numIn('height', w.height, `otomatis (${Math.round(hi.height)})`)) : ''}
       ${
         isWall
           ? `<h3>Bukaan</h3><div class="list">${opRows || '<p class="hint">Belum ada.</p>'}</div>
@@ -360,7 +510,16 @@ export class Panel {
         <button type="button" class="danger" data-a="del">Hapus</button>
       </div>`;
     const set = (patch: Partial<Wall>) => this.commit((p) => void Object.assign(getWall(p, w.id)!, patch));
-    this.click('kind', (v) => set(v === 'wall' ? { kind: 'wall', thickness: w.thickness || plan.settings.defaultWallThickness } : { kind: 'separator', thickness: 0 }));
+    this.click('kind', (v) => {
+      if (v === 'separator') set({ kind: 'separator', thickness: 0, fence: undefined });
+      else if (v === 'fence') set({ kind: 'fence', thickness: w.thickness || 10, fence: { ...(w.fence ?? DEFAULT_FENCE) } });
+      else set({ kind: 'wall', thickness: w.thickness || plan.settings.defaultWallThickness, fence: undefined });
+    });
+    this.click('fstyle', (v) => set({ fence: { ...fs, style: v as FenceStyle } }));
+    this.on('plinth', (v) => {
+      const n = parseNum(v);
+      if (n != null && n >= 0) set({ fence: { ...fs, plinth: n } });
+    });
     this.on('thick', (v) => {
       const n = parseNum(v);
       if (n != null && n > 0) set({ thickness: n });
@@ -436,18 +595,43 @@ export class Panel {
     const sides = roomsOfWall(plan, w.id);
     const sideName = (s: 'left' | 'right') => sides.find((x) => x.side === s)?.room.name ?? 'luar';
     const walls = plan.walls
-      .filter((x) => x.kind === 'wall')
+      .filter((x) => x.kind !== 'separator')
       .map((x) => {
         const names = roomsOfWall(plan, x.id).map((q) => q.room.name).join(' | ') || 'tanpa ruangan';
         return `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${esc(names)} · ${fmtCm(wallLength(plan, x))} cm</option>`;
       })
       .join('');
     const typeOpts = OPENING_TYPE_LIST.map((t) => `<option value="${t}" ${t === o.type ? 'selected' : ''}>${OPENING_TYPES[t].label}</option>`).join('');
-    const hasLeaf = o.type === 'pintu' || o.type === 'pintu_lipat' || o.type === 'jendela' || o.type === 'pintu_geser';
-    const sliding = o.type === 'pintu_geser';
+    const hasLeaf = o.type === 'pintu' || o.type === 'pintu_lipat' || o.type === 'jendela' || o.type === 'pintu_geser' || o.type === 'pintu_geser_biasa';
+    const sliding = o.type === 'pintu_geser' || o.type === 'pintu_geser_biasa';
+    const barn = o.type === 'pintu_geser_biasa' && Math.round(o.leaves) <= 1;
     const stack = stackedWith(plan, o);
     const wallH = wallHeightInfo(plan, w).height;
-    const canVentAbove = o.type !== 'ventilasi' && o.type !== 'glass_block' && o.head < wallH - 1 && !stack.some((x) => x.sill >= o.head - 0.01);
+    const canVentAbove = !o.transom && o.type !== 'ventilasi' && o.type !== 'roster' && o.type !== 'glass_block' && o.type !== 'lekukan' && o.type !== 'exhaust' && o.head < wallH - 1 && !stack.some((x) => x.sill >= o.head - 0.01);
+    const rc = o.type === 'lekukan' ? recessOf(o) : null;
+    const recessHtml = rc
+      ? `<div class="field"><span>Bentuk</span>
+          <div class="seg">
+            <button type="button" data-a="rmode" data-v="masuk" class="${rc.mode === 'masuk' ? 'on' : ''}">Masuk (ceruk)</button>
+            <button type="button" data-a="rmode" data-v="menonjol" class="${rc.mode === 'menonjol' ? 'on' : ''}">Menonjol</button>
+          </div></div>
+        ${field(`Kedalaman (cm)${rc.mode === 'masuk' ? ` — maks ${fmtCm(w.thickness - 1)}` : ''}`, numIn('rdepth', rc.depth))}
+        <div class="field"><span>Di muka tembok</span>
+          <div class="seg">
+            <button type="button" data-a="side" data-v="left" class="${o.swing.side === 'left' ? 'on' : ''}">${esc(sideName('left'))}</button>
+            <button type="button" data-a="side" data-v="right" class="${o.swing.side === 'right' ? 'on' : ''}">${esc(sideName('right'))}</button>
+          </div></div>`
+      : '';
+    const tr = o.transom;
+    const transomHtml = canHaveTransom(o.type)
+      ? `<div class="field"><span>Ventilasi atas (menyatu di kusen pintu)</span>
+          <div class="seg">
+            <button type="button" data-a="transom" data-v="none" class="${tr ? '' : 'on'}">Tanpa</button>
+            <button type="button" data-a="transom" data-v="jalusi" class="${tr?.kind === 'jalusi' ? 'on' : ''}">Jalusi</button>
+            <button type="button" data-a="transom" data-v="kaca" class="${tr?.kind === 'kaca' ? 'on' : ''}">Kaca mati</button>
+          </div></div>
+        ${tr ? `${field('Tinggi ventilasi atas (cm)', numIn('theight', tr.height))}<p class="hint">Daun pintu ${fmtCm(leafHead(o) - o.sill)} cm (ambang ${fmtCm(o.sill)}–${fmtCm(leafHead(o))}), ventilasi ${fmtCm(leafHead(o))}–${fmtCm(o.head)} cm.</p>` : ''}`
+      : '';
     const stackHtml = stack.length
       ? `<div class="field"><span>Bertumpuk dengan</span><div class="list">${stack
           .map((x) => `<button type="button" class="list-item" data-a="op" data-v="${x.id}"><span>${OPENING_TYPES[x.type].label}</span><span class="muted">${fmtCm(x.sill)}–${fmtCm(x.head)} cm</span></button>`)
@@ -475,30 +659,46 @@ export class Panel {
       <p class="hint">Ambang diukur dari lantai. Ubah tinggi → ambang atas ikut; ubah ambang bawah → tinggi tetap. Tinggi tembok ${fmtCm(wallH)} cm. Bukaan lain boleh di atas/bawahnya selama tingginya tidak beririsan. Di 3D: seret bukaan terpilih, atau titik birunya untuk ubah lebar/tinggi.</p>
       ${stackHtml}
       ${canVentAbove ? `<div class="row"><button type="button" data-a="ventabove">+ Ventilasi di atasnya</button></div>` : ''}
-      ${hasLeaf ? field(sliding ? 'Jumlah panel kaca (2–4)' : 'Jumlah daun', numIn('leaves', o.leaves)) : ''}
+      ${recessHtml}
+      ${transomHtml}
+      ${hasLeaf ? field(o.type === 'pintu_geser' ? 'Jumlah panel kaca (2–4)' : o.type === 'pintu_geser_biasa' ? 'Jumlah daun (1 = menggantung di muka tembok, 2–4 = dua rel)' : 'Jumlah daun', numIn('leaves', o.leaves)) : ''}
       ${
         hasLeaf && o.type !== 'jendela'
-          ? `<div class="field"><span>${sliding ? 'Rel lebih dekat ke' : 'Arah buka'}</span>
+          ? `<div class="field"><span>${barn ? 'Daun menggantung di muka' : sliding ? 'Rel lebih dekat ke' : 'Arah buka'}</span>
               <div class="seg">
                 <button type="button" data-a="side" data-v="left" class="${o.swing.side === 'left' ? 'on' : ''}">${sliding ? '' : 'ke '}${esc(sideName('left'))}</button>
                 <button type="button" data-a="side" data-v="right" class="${o.swing.side === 'right' ? 'on' : ''}">${sliding ? '' : 'ke '}${esc(sideName('right'))}</button>
               </div></div>
-             ${sliding ? '' : `<div class="field"><span>Engsel</span>
+             ${sliding && !barn ? '' : `<div class="field"><span>${barn ? 'Dibuka dengan menggeser ke' : 'Engsel'}</span>
               <div class="seg">
-                <button type="button" data-a="hinge" data-v="A" class="${o.swing.hinge === 'A' ? 'on' : ''}">dekat ujung ${cA}</button>
-                <button type="button" data-a="hinge" data-v="B" class="${o.swing.hinge === 'B' ? 'on' : ''}">dekat ujung ${cB}</button>
+                <button type="button" data-a="hinge" data-v="A" class="${o.swing.hinge === 'A' ? 'on' : ''}">${barn ? '' : 'dekat '}ujung ${cA}</button>
+                <button type="button" data-a="hinge" data-v="B" class="${o.swing.hinge === 'B' ? 'on' : ''}">${barn ? '' : 'dekat '}ujung ${cB}</button>
               </div></div>`}`
           : ''
       }
       ${field('Catatan', `<textarea data-f="notes" rows="2">${esc(o.notes)}</textarea>`)}
       <div class="row">
         <button type="button" data-a="wallsel">Ke tembok</button>
+        <button type="button" data-a="copy" title="Salin bukaan ini${stack.length ? ' beserta yang bertumpuk' : ''}, lalu ketuk tembok tujuan (Ctrl+C / Ctrl+V)">Salin & tempel</button>
         <button type="button" class="danger" data-a="del">Hapus</button>
       </div>`;
-    const upd = (patch: Partial<Opening>) => this.commit((p) => updateOpening(p, o.id, patch));
+    // Lekukan menonjol jadi penghalang perabot: setelah berubah, dorong keluar perabot yang tertembus.
+    const upd = (patch: Partial<Opening>) =>
+      this.commit((p) => {
+        const err = updateOpening(p, o.id, patch);
+        if (!err && (o.type === 'lekukan' || patch.type === 'lekukan')) this.editor.refitFurniture(p);
+        return err;
+      });
     this.on('type', (v) => {
       const d = OPENING_TYPES[v as OpeningType];
-      upd({ type: v as OpeningType, sill: d.sill, head: Math.min(d.head, wallHeightInfo(plan, w).height), leaves: d.leaves });
+      upd({
+        type: v as OpeningType,
+        sill: d.sill,
+        head: Math.min(d.head, wallHeightInfo(plan, w).height),
+        leaves: d.leaves,
+        recess: v === 'lekukan' ? { ...recessOf(o) } : undefined,
+        transom: undefined,
+      });
     });
     this.on('wall', (v) => upd({ wallId: v }));
     this.click('from', (v) => {
@@ -529,8 +729,28 @@ export class Panel {
     });
     this.click('side', (v) => upd({ swing: { ...o.swing, side: v as 'left' | 'right' } }));
     this.click('hinge', (v) => upd({ swing: { ...o.swing, hinge: v as 'A' | 'B' } }));
+    this.click('transom', (v) => {
+      if (v === 'none') {
+        if (o.transom) upd({ transom: undefined, head: leafHead(o) });
+      } else if (o.transom) upd({ transom: { ...o.transom, kind: v as 'jalusi' | 'kaca' } });
+      else {
+        // Ventilasi 30 cm ditambahkan di atas daun; bila tembok kurang tinggi, daun yang memendek.
+        const head = Math.min(wallH, o.head + 30);
+        upd({ transom: { height: 30, kind: v as 'jalusi' | 'kaca' }, head });
+      }
+    });
+    this.on('theight', (v) => {
+      const n = parseNum(v);
+      if (n != null && o.transom) upd({ transom: { ...o.transom, height: n }, head: leafHead(o) + n });
+    });
+    this.click('rmode', (v) => upd({ recess: { ...recessOf(o), mode: v as 'masuk' | 'menonjol' } }));
+    this.on('rdepth', (v) => {
+      const n = parseNum(v);
+      if (n != null) upd({ recess: { ...recessOf(o), depth: n } });
+    });
     this.on('notes', (v) => upd({ notes: v }));
     this.click('wallsel', () => this.store.select({ kind: 'wall', id: w.id }));
+    this.click('copy', () => this.copyAndPaste());
     this.click('op', (id) => this.store.select({ kind: 'opening', id }));
     this.click('ventabove', () => {
       let id = '';
@@ -616,10 +836,12 @@ export class Panel {
           <button type="button" data-a="rot" data-v="-90" aria-label="Putar 90° searah jarum jam">⟳ 90°</button>
         </div>
       </div>
+      ${f.type === 'tangga' ? stairHint(f) : ''}
       <p class="hint">${room ? `Di ${esc(room.name)}.` : 'Di luar ruangan.'} Lebar = sisi depan, dalam = depan ke belakang. Segitiga kecil menandai sisi depan. Tombol R memutar 90°.</p>
       ${field('Catatan', `<textarea data-f="fnotes" rows="2">${esc(f.notes)}</textarea>`)}
       <div class="row">
         <button type="button" data-a="dup">Gandakan</button>
+        <button type="button" data-a="copy" title="Salin, lalu ketuk denah tujuan (Ctrl+C / Ctrl+V)">Salin & tempel</button>
         <button type="button" class="danger" data-a="fdel">Hapus</button>
         <button type="button" data-a="close">Selesai</button>
       </div>`;
@@ -682,6 +904,7 @@ export class Panel {
       this.commit((p) => void p.furniture.push(copy));
       this.store.select({ kind: 'furniture', id: copy.id });
     });
+    this.click('copy', () => this.copyAndPaste());
     this.click('fdel', () => {
       this.commit((p) => void (p.furniture = p.furniture.filter((x) => x.id !== f.id)));
       this.store.select(null);

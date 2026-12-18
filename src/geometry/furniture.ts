@@ -4,7 +4,8 @@ import { FLOOR_ZONE_MATERIALS, FURNITURE, clampParam, paramValue } from '../mode
 import { newId } from '../model/ids';
 import { V, add, dist, dot, left, norm, round2, scale, sub } from './vec';
 import { roomAtPoint } from './rooms';
-import { wallEnds } from './walls';
+import { openingStartFromA, wallEnds } from './walls';
+import { stairParts } from './stairs';
 
 // ---------------------------------------------------------------- dasar
 
@@ -470,6 +471,9 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
       if (P('kaca') > 0) B(-w2, Math.min(w2, W * 0.1), -d2, -d2 + 1, 4, H, 'kaca');
       break;
     }
+    case 'tangga':
+      stairParts(f, B);
+      break;
     case 'zona_lantai':
       B(-w2, w2, -d2, d2, 0, H, FLOOR_ZONE_MATS[P('bahan')] ?? 'rumput');
       break;
@@ -503,9 +507,28 @@ export interface FurnitureSnap {
  * (didorong keluar ke sisi titik tengahnya). Bila perabot belum sejajar tembok, atau orient = true
  * (perabot baru), perabot diputar supaya sisi belakangnya menempel tembok.
  */
+/**
+ * Tonjolan (lekukan menonjol) di muka tembok yang mengenai perabot: kedalaman terbesar di sisi sg
+ * (+1 = kiri arah A→B) yang rentang u-nya beririsan [u0, u1] dan tingginya beririsan [z0, z1].
+ */
+function protrusionDepth(plan: Plan, wallId: string, sg: number, u0: number, u1: number, z0: number, z1: number): number {
+  let d = 0;
+  for (const op of plan.openings) {
+    if (op.wallId !== wallId || op.type !== 'lekukan') continue;
+    const r = op.recess;
+    if (!r || r.mode !== 'menonjol') continue;
+    if ((op.swing.side === 'left' ? 1 : -1) !== sg) continue;
+    const s = openingStartFromA(plan, op);
+    if (s >= u1 - 0.5 || s + op.width <= u0 + 0.5) continue;
+    if (op.sill >= z1 - 0.5 || op.head <= z0 + 0.5) continue;
+    d = Math.max(d, r.depth);
+  }
+  return d;
+}
+
 export function snapFurnitureToWalls(
   plan: Plan,
-  f: Pick<Furniture, 'width' | 'depth' | 'rotation'>,
+  f: Pick<Furniture, 'width' | 'depth' | 'rotation'> & Partial<Pick<Furniture, 'elevation' | 'height' | 'type'>>,
   p: V,
   tol: number,
   orient = false,
@@ -517,7 +540,7 @@ export function snapFurnitureToWalls(
   for (let pass = 0; pass < 2; pass++) {
     let best: { gap: number; id: string; r: number; p: V; dir: V } | null = null;
     for (const w of plan.walls) {
-      if (w.kind !== 'wall' || used.includes(w.id)) continue;
+      if (w.kind === 'separator' || used.includes(w.id)) continue;
       let a: V, b: V;
       try {
         [a, b] = wallEnds(plan, w);
@@ -546,7 +569,12 @@ export function snapFurnitureToWalls(
       const halfN = (Math.abs(dot(ax.ex, n)) * f.width) / 2 + (Math.abs(dot(ax.ey, n)) * f.depth) / 2;
       const halfU = (Math.abs(dot(ax.ex, dir)) * f.width) / 2 + (Math.abs(dot(ax.ey, dir)) * f.depth) / 2;
       if (u < -halfU + 1 || u > L + halfU - 1) continue;
-      const target = w.thickness / 2 + halfN;
+      // Tonjolan di muka tembok ikut jadi penghalang (bila rentang & tingginya mengenai perabot).
+      const z0 = f.elevation ?? 0;
+      const z1 = z0 + (f.height ?? Infinity);
+      // Tangga boleh menembus tonjolan (menempel/tertanam di dinding).
+      const ledge = f.type === 'tangga' ? 0 : protrusionDepth(plan, w.id, sg, u - halfU, u + halfU, z0, z1);
+      const target = w.thickness / 2 + ledge + halfN;
       const signed = Math.abs(v) - target; // < 0 = menembus tembok
       if (signed > tol) continue;
       const gap = Math.abs(signed);

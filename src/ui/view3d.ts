@@ -6,10 +6,11 @@ import type { Store } from '../model/store';
 import { V, add, dot, left, scale } from '../geometry/vec';
 import { centroid } from '../geometry/polygon';
 import { roomAtPoint, roomCenterPolygon, roomInnerPolygon, edgeWallMap } from '../geometry/rooms';
-import { WallLayout, updateOpening, wallLayout } from '../geometry/openings';
-import { getOpening, getWall, openingStartFromA, setOpeningStartFromA } from '../geometry/walls';
-import { OPENING_TYPES } from '../model/plan';
+import { WallLayout, leafHead, recessOf, updateOpening, wallLayout } from '../geometry/openings';
+import { getOpening, getWall, openingStartFromA, runBounds, setOpeningStartFromA, wallRun } from '../geometry/walls';
+import { DEFAULT_FENCE, OPENING_TYPES } from '../model/plan';
 import { FurnMat, furnitureBase, furnitureCorners, furnitureParts } from '../geometry/furniture';
+import { V3, boundaryPolygon, roadGeom } from '../geometry/road';
 
 const M = 0.01; // cm → m
 /** Koordinat denah (x timur, y utara, z atas; cm) → three.js (Y atas; m). */
@@ -104,6 +105,12 @@ export class View3D {
   onStateChange: (() => void) | null = null;
   /** Dipanggil setelah bukaan selesai diseret (untuk notifikasi). */
   onDragged: ((msg: string) => void) | null = null;
+  /** Mode tempel (editor) aktif? Bila ya, klik 3D menempel salinan, bukan memilih. */
+  isPasting: () => boolean = () => false;
+  /** Tempel di tembok wallId (null bila bukan tembok) pada titik denah p (cm). */
+  onPaste: ((wallId: string | null, p: V) => void) | null = null;
+  /** Dipanggil sebelum hasil seret bukaan disimpan (mis. dorong perabot keluar dari tonjolan). */
+  onBeforeDragCommit: ((plan: Plan) => void) | null = null;
 
   constructor(private root: HTMLElement, private store: Store) {
     root.innerHTML = `
@@ -224,9 +231,18 @@ export class View3D {
       glass: std(0xa9d4f0, { transparent: true, opacity: 0.35, roughness: 0.1 }),
       alu: std(0x9ea4aa, { roughness: 0.4, metalness: 0.3 }),
       canopy: std(0xdff1fb, { transparent: true, opacity: 0.28, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }),
+      road: std(0x55585d, { roughness: 0.95, side: THREE.DoubleSide }),
+      shoulder: std(0x8d9a7b, { side: THREE.DoubleSide }),
+      talud: std(0xb5ada0, { side: THREE.DoubleSide }),
+      marka: std(0xf2f2f2, { side: THREE.DoubleSide }),
+      fenceMetal: std(0x3a3e44, { roughness: 0.45, metalness: 0.5 }),
       canopyFrame: std(0x6f767c, { roughness: 0.5, metalness: 0.3 }),
       glassblock: std(0xcfe8f5, { transparent: true, opacity: 0.6, roughness: 0.3 }),
-      vent: std(0xdedede, { transparent: true, opacity: 0.75 }),
+      vent: std(0xd9d6cf),
+      roster: std(0xd9d2c4, { roughness: 0.95 }),
+      exhaust: std(0xf0f0ee, { roughness: 0.6 }),
+      exhaustDark: std(0x2f3237),
+      exhaustBlade: std(0xd5d8dc, { roughness: 0.5 }),
       slab: std(0xbfbcb6, { transparent: true, opacity: 0.85 }),
     };
     for (const [k, c] of Object.entries(FLOOR_COLORS)) this.mats[`floor_${k}`] = std(c, { side: THREE.DoubleSide });
@@ -272,6 +288,8 @@ export class View3D {
 
     // Tanah kavling; tanpa kavling (sandbox) → bidang tanah di sekitar rumah.
     let lot = plan.lot.polygon.map(([x, y]) => ({ x, y }));
+    // Tanpa kavling tapi ada jalan: tanah = kotak sekitar rumah saja, supaya jalan yang lebih rendah tidak tertutup.
+    if (lot.length < 3 && plan.road) lot = boundaryPolygon(plan) ?? [];
     if (lot.length < 3) {
       const b = this.bounds(plan);
       const r = b.size / 2 + 500;
@@ -290,6 +308,8 @@ export class View3D {
       this.content.add(m);
     }
 
+    this.buildRoad(plan);
+
     // Lantai
     const map = edgeWallMap(plan);
     for (const r of plan.rooms) {
@@ -306,11 +326,16 @@ export class View3D {
 
     // Tembok + bukaan
     for (const w of plan.walls) {
-      if (w.kind !== 'wall') continue;
+      if (w.kind === 'separator') continue;
       let L: WallLayout;
       try {
         L = wallLayout(plan, w);
       } catch {
+        continue;
+      }
+      if (w.kind === 'fence') {
+        this.buildFence(L, cutH);
+        for (const o of L.ops) this.buildOpening(L, o, cutH);
         continue;
       }
       const grp = new THREE.Group();
@@ -371,12 +396,99 @@ export class View3D {
       add3(pick);
     }
     if (op.type === 'bukaan') return;
+    if (op.type === 'lekukan') {
+      // Ceruk: tembok sudah dilubangi penuh → isi lagi sisa tebalnya. Tonjolan: balok di luar muka tembok.
+      if (top <= sill) return;
+      const r = recessOf(op);
+      const sg = op.swing.side === 'left' ? 1 : -1;
+      if (r.mode === 'masuk') {
+        const rest = t - r.depth;
+        if (rest > 0.1) add3(this.box(L.a, L.dir, o.s, o.e, (-sg * r.depth) / 2, rest, base + sill, base + top, this.mats.wall));
+      } else {
+        add3(this.box(L.a, L.dir, o.s, o.e, sg * (t / 2 + r.depth / 2), r.depth, base + sill, base + top, this.mats.wall));
+      }
+      return;
+    }
     if (op.type === 'ventilasi') {
-      if (top > sill) add3(this.box(L.a, L.dir, o.s, o.e, 0, t * 0.6, base + sill, base + top, this.mats.vent));
+      // Jalusi: kusen tipis + bilah horizontal tiap ±4 cm.
+      if (top <= sill) return;
+      const VF = 4;
+      add3(this.box(L.a, L.dir, o.s, o.s + VF, 0, t + 1, base + sill, base + top, this.mats.frame));
+      add3(this.box(L.a, L.dir, o.e - VF, o.e, 0, t + 1, base + sill, base + top, this.mats.frame));
+      add3(this.box(L.a, L.dir, o.s, o.e, 0, t + 1, base + sill, base + Math.min(top, sill + VF), this.mats.frame));
+      if (head <= cutH) add3(this.box(L.a, L.dir, o.s, o.e, 0, t + 1, base + head - VF, base + head, this.mats.frame));
+      for (let z = sill + VF + 3; z < Math.min(top, head - VF) - 1; z += 4)
+        add3(this.box(L.a, L.dir, o.s + VF, o.e - VF, 0, t * 0.55, base + z, base + z + 1.2, this.mats.vent));
+      return;
+    }
+    if (op.type === 'roster') {
+      // Kisi blok roster ±20 cm: rusuk tegak & datar setebal tembok + tonjolan kecil di tengah tiap blok.
+      if (top <= sill) return;
+      const w = o.e - o.s;
+      const hh = head - sill;
+      const nx = Math.max(1, Math.round(w / 20));
+      const ny = Math.max(1, Math.round(hh / 20));
+      const R = 3;
+      for (let i = 0; i <= nx; i++) {
+        const u = o.s + (w * i) / nx;
+        add3(this.box(L.a, L.dir, Math.max(o.s, u - R / 2), Math.min(o.e, u + R / 2), 0, t, base + sill, base + top, this.mats.roster));
+      }
+      for (let j = 0; j <= ny; j++) {
+        const z = sill + (hh * j) / ny;
+        const z0 = Math.max(sill, z - R / 2);
+        const z1 = Math.min(head, z + R / 2);
+        if (z0 < top) add3(this.box(L.a, L.dir, o.s, o.e, 0, t, base + z0, base + Math.min(z1, top), this.mats.roster));
+      }
+      if (nx * ny <= 600)
+        for (let i = 0; i < nx; i++)
+          for (let j = 0; j < ny; j++) {
+            const uc = o.s + (w * (i + 0.5)) / nx;
+            const zc = sill + (hh * (j + 0.5)) / ny;
+            const k = Math.min(w / nx, hh / ny) * 0.22;
+            if (zc + k <= top) add3(this.box(L.a, L.dir, uc - k, uc + k, 0, t * 0.6, base + zc - k, base + zc + k, this.mats.roster));
+          }
       return;
     }
     if (op.type === 'glass_block') {
       if (top > sill) add3(this.box(L.a, L.dir, o.s, o.e, 0, Math.min(8, t), base + sill, base + top, this.mats.glassblock));
+      return;
+    }
+    if (op.type === 'exhaust') {
+      // Exhaust fan: bingkai putih, kisi gelap, baling-baling 3 bilah + poros.
+      if (top <= sill) return;
+      const w = o.e - o.s;
+      const hh = head - sill;
+      const B = Math.max(1.5, Math.min(3, w / 8, hh / 8));
+      const d = t + 2;
+      add3(this.box(L.a, L.dir, o.s, o.s + B, 0, d, base + sill, base + top, this.mats.exhaust));
+      add3(this.box(L.a, L.dir, o.e - B, o.e, 0, d, base + sill, base + top, this.mats.exhaust));
+      add3(this.box(L.a, L.dir, o.s + B, o.e - B, 0, d, base + sill, base + Math.min(top, sill + B), this.mats.exhaust));
+      if (head <= cutH) add3(this.box(L.a, L.dir, o.s + B, o.e - B, 0, d, base + head - B, base + head, this.mats.exhaust));
+      // Kisi gelap sedikit masuk dari kedua muka; bilah & poros sedikit lebih tebal supaya terlihat dari dalam & luar.
+      if (Math.min(head - B, top) > sill + B)
+        add3(this.box(L.a, L.dir, o.s + B, o.e - B, 0, Math.max(1, t - 2), base + sill + B, base + Math.min(head - B, top), this.mats.exhaustDark));
+      if (head <= cutH) {
+        const c = add(L.a, scale(L.dir, (o.s + o.e) / 2));
+        const zc = base + sill + hh / 2;
+        const r = Math.max(2, Math.min(w, hh) / 2 - B - 1);
+        const ang = Math.atan2(L.dir.y, L.dir.x);
+        const mk = (g: THREE.BufferGeometry, m: THREE.Material) => {
+          const mesh = new THREE.Mesh(g, m);
+          mesh.position.copy(P(c.x, c.y, zc));
+          mesh.rotation.y = ang;
+          mesh.userData.baseMat = m;
+          add3(mesh);
+        };
+        const hub = new THREE.CylinderGeometry(r * 0.25 * M, r * 0.25 * M, (t + 3) * M, 20);
+        hub.rotateX(Math.PI / 2);
+        mk(hub, this.mats.exhaust);
+        for (let i = 0; i < 3; i++) {
+          const g = new THREE.BoxGeometry(r * 0.9 * M, r * 0.38 * M, t * M);
+          g.translate(r * 0.5 * M, 0, 0);
+          g.rotateZ((i * 2 * Math.PI) / 3 + 0.3);
+          mk(g, this.mats.exhaustBlade);
+        }
+      }
       return;
     }
     // Kusen: kiri, kanan, atas (+ bawah untuk jendela). Pintu geser kaca: kusen aluminium.
@@ -392,10 +504,33 @@ export class View3D {
       return;
     }
     const sg = op.swing.side === 'left' ? 1 : -1;
-    if (op.type === 'pintu_geser') {
-      // Rel bawah + panel kaca berbingkai aluminium di dua jalur, tertutup (saling tumpang sedikit).
-      if (sill + 2 <= cutH) add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, t + 1, base + sill, base + sill + 2, this.mats.alu));
-      const pTop = Math.min(head - F, cutH);
+    // Ventilasi atas menyatu (bovenlicht): ambang tengah + jalusi/kaca di atas daun pintu.
+    const lh = leafHead(op);
+    if (op.transom && lh < head - 0.5) {
+      if (lh <= cutH) add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, t + 1, base + lh - F, base + lh, fm));
+      const tz1 = Math.min(head - F, cutH);
+      if (tz1 > lh) {
+        if (op.transom.kind === 'kaca') add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, 1, base + lh, base + tz1, this.mats.glass));
+        else
+          for (let z = lh + 3; z < tz1 - 1; z += 4)
+            add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, t * 0.55, base + z, base + z + 1.2, this.mats.vent));
+      }
+    }
+    if (op.type === 'pintu_geser_biasa' && Math.round(op.leaves) <= 1) {
+      // Model barn: satu daun menggantung di muka tembok, rel atas menjulur ke arah geser.
+      const w = o.e - o.s;
+      const zTop = Math.min(lh + 3, cutH);
+      const toA = op.swing.hinge === 'A';
+      if (zTop > sill + 1) add3(this.box(L.a, L.dir, o.s - 3, o.e + 3, sg * (t / 2 + 2.5), 3.5, base + sill + 1, base + zTop, this.mats.leaf));
+      if (lh + 8 <= cutH)
+        add3(this.box(L.a, L.dir, toA ? o.s - w : o.s - 5, toA ? o.e + 5 : o.e + w, sg * (t / 2 + 2), 2, base + lh + 4, base + lh + 8, this.mats.fenceMetal));
+      return;
+    }
+    if (op.type === 'pintu_geser' || op.type === 'pintu_geser_biasa') {
+      // Rel bawah + panel di dua jalur, tertutup (saling tumpang sedikit). Kaca: bingkai aluminium; biasa: daun kayu penuh.
+      const solid = op.type === 'pintu_geser_biasa';
+      if (sill + 2 <= cutH) add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, t + 1, base + sill, base + sill + 2, solid ? this.mats.frame : this.mats.alu));
+      const pTop = Math.min(lh - F, cutH);
       const z0 = sill + 2;
       if (pTop <= z0) return;
       const k = Math.max(2, Math.min(4, Math.round(op.leaves)));
@@ -412,17 +547,21 @@ export class View3D {
           const mesh = this.box(L.a, L.dir, a, b, off, d, base + za, base + zb, m);
           add3(mesh);
         };
+        if (solid) {
+          bx(u0, u1, z0, pTop, 3.5, this.mats.leaf);
+          continue;
+        }
         bx(u0, u0 + S, z0, pTop, 3, this.mats.alu);
         bx(u1 - S, u1, z0, pTop, 3, this.mats.alu);
         bx(u0 + S, u1 - S, z0, z0 + 6, 3, this.mats.alu);
-        if (head - F <= cutH) bx(u0 + S, u1 - S, pTop - S, pTop, 3, this.mats.alu);
-        bx(u0 + S, u1 - S, z0 + 6, pTop - (head - F <= cutH ? S : 0), 1, this.mats.glass);
+        if (lh - F <= cutH) bx(u0 + S, u1 - S, pTop - S, pTop, 3, this.mats.alu);
+        bx(u0 + S, u1 - S, z0 + 6, pTop - (lh - F <= cutH ? S : 0), 1, this.mats.glass);
       }
       return;
     }
     // Pintu: daun terbuka 90° ke sisi buka.
     const ns = scale(left(L.dir), sg);
-    const leafTop = Math.min(head - F, cutH);
+    const leafTop = Math.min(lh - F, cutH);
     if (leafTop <= sill) return;
     const w = o.e - o.s - 2 * F;
     const hinges: { u: number; toward: number; lw: number }[] = [];
@@ -434,6 +573,87 @@ export class View3D {
       const hp = add(add(L.a, scale(L.dir, hg.u)), scale(ns, t / 2));
       const off = dot(left(ns), scale(L.dir, hg.toward)) > 0 ? 2 : -2;
       add3(this.box(hp, ns, 0, op.type === 'pintu_lipat' ? Math.min(25, hg.lw) : hg.lw, off, 3.5, base + sill, base + leafTop, this.mats.leaf));
+    }
+  }
+
+  /**
+   * Pagar: tiang tiap ±2 m + isi menurut gaya (jeruji besi, bata bawah + jeruji, bilah kayu).
+   * Memakai potongan wallLayout, jadi lubang gerbang/bukaan ikut terpotong.
+   */
+  private buildFence(L: WallLayout, cutH: number) {
+    const w = L.wall;
+    const spec = w.fence ?? DEFAULT_FENCE;
+    const sel: Selection = { kind: 'wall', id: w.id };
+    const add3 = (m: THREE.Mesh) => this.content.add(this.tag(m, sel));
+    const t = Math.max(4, w.thickness);
+    const base = L.base;
+    const metal = this.mats.fenceMetal;
+    const wood = this.mats.leaf;
+    const postMat = spec.style === 'kayu' ? this.mats.frame : spec.style === 'bata_besi' ? this.mats.wall : metal;
+    const postW = spec.style === 'besi' ? Math.min(8, t) : t;
+    const plinth = spec.style === 'bata_besi' ? Math.max(0, spec.plinth) : 0;
+    const top = (z: number) => Math.min(z, cutH);
+    for (const p of L.pieces) {
+      const z0 = p.z0;
+      const z1 = top(p.z1);
+      if (z1 - z0 < 0.5) continue;
+      const box = (u0: number, u1: number, depth: number, za: number, zb: number, m: THREE.Material) => {
+        if (u1 - u0 > 0.1 && zb - za > 0.1) add3(this.box(L.a, L.dir, u0, u1, 0, depth, base + za, base + zb, m));
+      };
+      // Tembok bawah (bata + besi)
+      const zr0 = Math.max(z0, plinth);
+      if (plinth > z0) box(p.u0, p.u1, t, z0, Math.min(z1, plinth), this.mats.wall);
+      if (z1 - zr0 < 1) continue;
+      if (spec.style === 'kayu') {
+        for (let z = zr0 + 2; z + 8 <= z1; z += 11) box(p.u0, p.u1, 2.5, z, z + 8, wood);
+      } else {
+        // Rangka atas/bawah + jeruji tegak tiap ±12 cm
+        box(p.u0, p.u1, 3, zr0, Math.min(z1, zr0 + 4), metal);
+        if (p.z1 <= cutH) box(p.u0, p.u1, 3, z1 - 4, z1, metal);
+        const n = Math.max(1, Math.round((p.u1 - p.u0) / 12));
+        for (let i = 1; i < n; i++) {
+          const u = p.u0 + ((p.u1 - p.u0) * i) / n;
+          box(u - 0.8, u + 0.8, 1.6, zr0 + 4, z1 - (p.z1 <= cutH ? 4 : 0), metal);
+        }
+      }
+    }
+    // Tiang: di kedua ujung dan tiap ±2 m (setinggi pagar penuh, kecuali di lubang bukaan)
+    const start = -L.extA;
+    const end = L.length + L.extB;
+    const nPost = Math.max(1, Math.round((end - start) / 200));
+    for (let i = 0; i <= nPost; i++) {
+      const u = Math.min(end - postW / 2, Math.max(start + postW / 2, start + ((end - start) * i) / nPost));
+      if (L.ops.some((o) => u + postW / 2 > o.s && u - postW / 2 < o.e && o.op.sill < 1)) continue;
+      const zt = top(L.height + (spec.style === 'besi' ? 0 : 5));
+      if (zt > 0) add3(this.box(L.a, L.dir, u - postW / 2, u + postW / 2, 0, t + (spec.style === 'besi' ? 0 : 2), base, base + zt, postMat));
+    }
+  }
+
+  /** Jalan menurun: aspal, bahu, talud di batas kavling, marka tengah putus-putus. */
+  private buildRoad(plan: Plan) {
+    const g = roadGeom(plan);
+    if (!g) return;
+    const quad = (ps: V3[], mat: THREE.Material, dz = 0) => {
+      const geo = new THREE.BufferGeometry();
+      const v = ps.map((p) => P(p.x, p.y, p.z + dz));
+      geo.setFromPoints([v[0], v[1], v[2], v[0], v[2], v[3]]);
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      this.content.add(m);
+    };
+    quad(g.road, this.mats.road);
+    if (g.shoulder) quad(g.shoulder, this.mats.shoulder);
+    if (g.talud) quad(g.talud, this.mats.talud);
+    // Marka putus-putus 150/150 cm, lebar 12 cm, sedikit di atas aspal.
+    const [c0, c1] = g.center;
+    const total = Math.hypot(c1.x - c0.x, c1.y - c0.y);
+    for (let s = 0; s + 150 <= total; s += 300) {
+      const p = (k: number, o: number): V3 => {
+        const x = c0.x + ((c1.x - c0.x) * k) / total + g.n.x * o;
+        const y = c0.y + ((c1.y - c0.y) * k) / total + g.n.y * o;
+        return { x, y, z: g.zAt({ x, y }) };
+      };
+      quad([p(s, -6), p(s + 150, -6), p(s + 150, 6), p(s, 6)], this.mats.marka, 0.6);
     }
   }
 
@@ -735,11 +955,13 @@ export class View3D {
     return { u: (x - L.a.x) * L.dir.x + (y - L.a.y) * L.dir.y, z: hit.y / M - L.base };
   }
 
-  /** Pintu & bukaan tanpa daun tetap di lantai; jendela, ventilasi, glass block bisa digeser naik-turun. */
-  private static movesVertically = (type: string) => type === 'jendela' || type === 'ventilasi' || type === 'glass_block';
+  /** Pintu & bukaan tanpa daun tetap di lantai; jendela, ventilasi, roster, glass block bisa digeser naik-turun. */
+  private static movesVertically = (type: string) =>
+    type === 'jendela' || type === 'ventilasi' || type === 'roster' || type === 'glass_block' || type === 'lekukan' || type === 'exhaust';
 
   private onDown(e: PointerEvent) {
     this.downAt = { x: e.clientX, y: e.clientY };
+    if (this.isPasting()) return; // klik = tempel (di onUp); seret tetap memutar kamera
     const edge = this.pickHandle(e);
     const curSel = this.store.selection;
     if (edge && curSel?.kind === 'opening') {
@@ -835,29 +1057,30 @@ export class View3D {
     let w = w0;
     let L = wallLayout(plan, w);
     let q = this.pointOnWall(e, L);
-    // Diseret jauh melewati ujung tembok → pindah ke tembok lain yang ada di bawah pointer.
-    if (!q || q.u < -L.extA - 30 || q.u > L.length + L.extB + 30) {
+    // Batas = bentang (tembok segaris yang tersambung lewat pemisah dihitung satu).
+    let rb = runBounds(plan, wallRun(plan, w));
+    // Diseret jauh melewati ujung bentang → pindah ke tembok lain yang ada di bawah pointer.
+    if (!q || q.u < rb.lo - 30 || q.u > rb.hi + 30) {
       const ray = this.raycast(e);
       const other = ray
         ?.intersectObjects(this.content.children, true)
         .map((h) => h.object.userData.sel as Selection | undefined)
         .find((s) => s?.kind === 'wall' && s.id !== w0.id);
       const w2 = other ? getWall(plan, other.id) : undefined;
-      if (w2 && w2.kind === 'wall') {
+      if (w2 && w2.kind !== 'separator') {
         const L2 = wallLayout(plan, w2);
         const q2 = this.pointOnWall(e, L2);
         if (q2) {
           w = w2;
           L = L2;
           q = q2;
+          rb = runBounds(plan, wallRun(plan, w2));
           g.grabU = op.width / 2; // pegang di tengah bukaan di tembok baru
         }
       }
     }
     if (!q) return;
-    const lo = L.extA;
-    const hi = L.length - L.extB;
-    const s0 = Math.max(lo, Math.min(hi - op.width, Math.round(q.u - g.grabU)));
+    const s0 = Math.max(rb.lo, Math.min(rb.hi - op.width, Math.round(q.u - g.grabU)));
     const tmp = { ...op, wallId: w.id, swing: { ...op.swing } };
     setOpeningStartFromA(plan, tmp, s0);
     const patch: Partial<typeof op> = { wallId: w.id, offset: tmp.offset };
@@ -891,8 +1114,8 @@ export class View3D {
     const eU = s + op.width;
     const patch: Partial<Opening> = {};
     if (edge === 'left' || edge === 'right') {
-      const lo = L.extA;
-      const hi = L.length - L.extB;
+      const w = getWall(plan, op.wallId);
+      const { lo, hi } = w ? runBounds(plan, wallRun(plan, w)) : { lo: L.extA, hi: L.length - L.extB };
       const u = Math.round(q.u - g.grabU);
       const ns = edge === 'left' ? Math.max(lo, Math.min(eU - MIN, u)) : s;
       const ne = edge === 'right' ? Math.min(hi, Math.max(s + MIN, u)) : eU;
@@ -917,7 +1140,7 @@ export class View3D {
     if (this.renderer) this.renderer.domElement.style.cursor = '';
     if (!g.moved) return;
     if (cancel) this.store.cancelTransient();
-    else this.store.endTransient();
+    else this.store.endTransient(this.onBeforeDragCommit ?? undefined);
   }
 
   private onUp(e: PointerEvent) {
@@ -947,6 +1170,20 @@ export class View3D {
     ray.setFromCamera(ndc, this.camera);
     const hits = ray.intersectObjects(this.content.children, true);
     const hit = hits.find((h) => h.object.userData.sel);
+    if (this.isPasting()) {
+      // Tembok (atau bukaan di tembok) → tempel bukaan di titik itu; selain itu titik di lantai untuk perabot.
+      const sel = hit?.object.userData.sel as Selection | undefined;
+      let wallId: string | null = null;
+      if (sel?.kind === 'wall') wallId = sel.id;
+      else if (sel?.kind === 'opening') wallId = getOpening(this.store.plan, sel.id)?.wallId ?? null;
+      let pt = hit?.point ?? null;
+      if (!wallId || !pt) {
+        const ground = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+        if (!wallId) pt = ground ?? pt;
+      }
+      if (pt) this.onPaste?.(wallId, { x: pt.x / M, y: -pt.z / M });
+      return;
+    }
     this.store.select(hit ? (hit.object.userData.sel as Selection) : null);
   }
 

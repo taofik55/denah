@@ -25,6 +25,7 @@
   --dim-bg: rgba(255, 255, 255, 0.92);
   --dim-line: #c9c4ba;
   --glass: #d6ecfa;
+  --roster: #ddd5c6;
   --glass-ink: #3a8fd0;
   --walk-fill: rgba(217, 119, 6, 0.08);
   --furn: #fffdf8;
@@ -57,6 +58,7 @@
     --dim-bg: rgba(33, 34, 38, 0.92);
     --dim-line: #4a4b52;
     --glass: #23445c;
+    --roster: #5a5347;
     --glass-ink: #6fb6ea;
     --furn: #2b2c31;
     --furn-line: #b9b2a6;
@@ -579,6 +581,16 @@ summary {
   stroke: var(--glass-ink);
   stroke-width: 1.5;
 }
+.op-slide-solid {
+  fill: var(--furn-dark);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.op-rail {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
 .roof-kanopi {
   fill: url(#hatch-kanopi);
   pointer-events: none;
@@ -602,6 +614,71 @@ summary {
 }
 .wall {
   fill: var(--wall);
+}
+.road {
+  fill: #5c5f64;
+  fill-opacity: 0.75;
+  stroke: none;
+  pointer-events: none;
+}
+.road-shoulder {
+  fill: #9aa58a;
+  fill-opacity: 0.55;
+  pointer-events: none;
+}
+.road-mark {
+  stroke: #f4f4f4;
+  stroke-width: 2;
+  stroke-dasharray: 10 10;
+  pointer-events: none;
+}
+.road-arrow line {
+  stroke: #ffd24a;
+  stroke-width: 3;
+}
+.road-arrow polygon {
+  fill: #ffd24a;
+}
+.road-arrow,
+.road-label,
+.road-lvl {
+  pointer-events: none;
+}
+.road-label text {
+  font-size: 12px;
+  font-weight: 600;
+  fill: #fff;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #45484d;
+  stroke-width: 4px;
+}
+.road-lvl text {
+  font-size: 11px;
+  fill: var(--ink);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 3px;
+}
+.fence {
+  fill: var(--canvas);
+  stroke: var(--wall);
+  stroke-width: 1.2;
+}
+.fence.sel {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.fence-mid {
+  stroke: var(--wall);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 3;
+  pointer-events: none;
+}
+.fence-post {
+  fill: var(--wall);
+  pointer-events: none;
 }
 .wall.sel {
   fill: var(--accent);
@@ -641,6 +718,56 @@ summary {
 }
 .op-gb {
   fill: var(--glass);
+}
+.op-exhaust {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.op-exhaust-line {
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  stroke-opacity: 0.6;
+}
+.op-exhaust-hub {
+  fill: var(--ink);
+}
+.op-transom {
+  stroke: var(--glass-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.op-recess {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 2;
+}
+.op-recess-masuk {
+  fill: var(--canvas);
+}
+.op-recess-menonjol {
+  fill: var(--wall);
+  fill-opacity: 0.55;
+}
+.op.sel .op-recess {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.op-roster {
+  fill: var(--roster);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.op-roster-line {
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  stroke-opacity: 0.6;
+}
+.op-roster-hole {
+  fill: var(--canvas);
+  stroke: var(--ink);
+  stroke-width: 0.6;
+  stroke-opacity: 0.6;
 }
 .op-open {
   fill: none;
@@ -977,7 +1104,7 @@ button.icon {
 .furn {
   cursor: grab;
 }
-.furn :is(rect, ellipse, polygon, line) {
+.furn :is(rect, ellipse, polygon, polyline, line) {
   vector-effect: non-scaling-stroke;
 }
 .fu-body {
@@ -1017,6 +1144,15 @@ button.icon {
 .fu-front {
   fill: var(--furn-line);
   opacity: 0.55;
+}
+.fu-walk {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+.fu-walk-dot,
+.fu-walk-head {
+  fill: var(--accent);
 }
 .fu-zone {
   stroke: var(--furn-line);

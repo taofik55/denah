@@ -1,9 +1,10 @@
 // Deteksi ruangan otomatis (muka minimal graf tembok), poligon dalam (plester ke plester), luas.
 import type { Plan, Room, Wall } from '../model/types';
 import { newId } from '../model/ids';
-import { V, dist } from './vec';
+import { V, cross, dist, dot, norm, sub } from './vec';
 import { centroid, offsetPolygon, pointInPolygon, polygonArea, signedArea } from './polygon';
 import { getWall } from './walls';
+import { FENCE_HEIGHT } from '../model/plan';
 
 export const edgeKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -97,7 +98,7 @@ export function roomInnerPolygon(plan: Plan, room: Room, map = edgeWallMap(plan)
   if (pts.length !== n || n < 3) return pts;
   const dists = ids.map((id, i) => {
     const w = map.get(edgeKey(id, ids[(i + 1) % n]));
-    return w && w.kind === 'wall' ? w.thickness / 2 : 0;
+    return w && w.kind !== 'separator' ? w.thickness / 2 : 0;
   });
   return offsetPolygon(pts, dists);
 }
@@ -127,6 +128,64 @@ export function roomEdges(plan: Plan, room: Room): RoomEdge[] {
     const innerB = inner[(i + 1) % n];
     return { index: i, wallId: w?.id ?? null, a, b, innerA, innerB, length: dist(innerA, innerB) };
   });
+}
+
+/** Sisi ruangan: satu atau beberapa tepi segaris yang bersambung (mis. terpotong sambungan T). */
+export interface RoomSide {
+  edges: RoomEdge[];
+  wallIds: string[];
+  innerA: V;
+  innerB: V;
+  /** Panjang sisi dalam total (plester ke plester). */
+  length: number;
+}
+
+const collinearEdges = (p: RoomEdge, q: RoomEdge) => {
+  const d1 = sub(p.innerB, p.innerA);
+  const d2 = sub(q.innerB, q.innerA);
+  if (Math.hypot(d1.x, d1.y) < 1e-6 || Math.hypot(d2.x, d2.y) < 1e-6) return false;
+  const u = norm(d1);
+  const v = norm(d2);
+  return Math.abs(cross(u, v)) < 1e-3 && dot(u, v) > 0 && Math.abs(cross(u, sub(q.innerA, p.innerA))) < 0.5;
+};
+
+/** Apakah ruangan punya tepi segaris yang bisa digabung. */
+export const roomHasCollinearEdges = (plan: Plan, room: Room) => {
+  const es = roomEdges(plan, room);
+  return es.length > 3 && es.some((e, i) => collinearEdges(e, es[(i + 1) % es.length]));
+};
+
+/**
+ * Sisi-sisi ruangan. Bila room.splitSides false, tepi segaris yang bersambung digabung
+ * (sambungan T di tengah sisi tidak memecah ukuran sisi dalam).
+ */
+export function roomSides(plan: Plan, room: Room): RoomSide[] {
+  const es = roomEdges(plan, room);
+  const n = es.length;
+  const make = (g: RoomEdge[]): RoomSide => ({
+    edges: g,
+    wallIds: g.map((e) => e.wallId).filter((x): x is string => !!x),
+    innerA: g[0].innerA,
+    innerB: g[g.length - 1].innerB,
+    length: g.reduce((s, e) => s + e.length, 0),
+  });
+  if (!n) return [];
+  if (room.splitSides || n <= 3) return es.map((e) => make([e]));
+  // Mulai dari tepi yang bukan lanjutan tepi sebelumnya (sudut sungguhan).
+  let start = es.findIndex((e, i) => !collinearEdges(es[(i - 1 + n) % n], e));
+  if (start < 0) return es.map((e) => make([e]));
+  const out: RoomSide[] = [];
+  let g: RoomEdge[] = [];
+  for (let k = 0; k < n; k++) {
+    const e = es[(start + k) % n];
+    if (g.length && !collinearEdges(g[g.length - 1], e)) {
+      out.push(make(g));
+      g = [];
+    }
+    g.push(e);
+  }
+  if (g.length) out.push(make(g));
+  return out;
 }
 
 /** Panjang sisi dalam tembok tertentu di ruangan tertentu (cm). */
@@ -165,6 +224,7 @@ export function wallHeightInfo(plan: Plan, w: Wall): { base: number; top: number
   const base = rs.length ? Math.min(...rs.map((r) => r.floorLevel)) : 0;
   let top: number;
   if (w.height != null) top = base + w.height;
+  else if (w.kind === 'fence') top = base + FENCE_HEIGHT;
   else if (rs.length) top = Math.max(...rs.map((r) => r.floorLevel + r.ceilingHeight));
   else top = base + plan.settings.defaultCeilingHeight;
   return { base, top, height: Math.max(0, top - base) };
@@ -195,6 +255,7 @@ function newRoom(plan: Plan, nodeIds: string[], k: number): Room {
     floorLevel: 0,
     ceilingHeight: plan.settings.defaultCeilingHeight,
     roof: 'dak',
+    splitSides: false,
     measured: false,
     measuredDiagonals: null,
     notes: '',

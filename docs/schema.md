@@ -30,7 +30,21 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Ru
 }
 ```
 
-`lot.polygon` boleh kosong (`[]`) = tanpa batas kavling (mode sandbox).
+`lot.polygon` boleh kosong (`[]`) = tanpa batas kavling (mode sandbox). `lot.follow` (opsional) `{ margin }`: kavling otomatis = garis luar bangunan (muka luar tembok terluar semua ruangan) + margin, dihitung ulang tiap denah berubah.
+
+## road — jalan di depan kavling (opsional, simulasi)
+
+`null` bila tidak ditampilkan.
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `side` | `"utara"` \| `"selatan"` \| `"timur"` \| `"barat"` | sisi kavling; jalan sejajar sisi kavling yang paling menghadap arah ini (ikut miring bila sisinya miring). Tanpa kavling: kotak sekitar rumah (+1 m) |
+| `width` | number | lebar aspal |
+| `gap` | number | bahu/selokan antara batas kavling dan aspal |
+| `slope` | number | kemiringan memanjang dalam **derajat** (tidak dikonversi m/cm) |
+| `downTo` | compass | arah jalan menurun (sepanjang jalan) |
+| `level` | number | tinggi jalan di depan titik tengah sisi kavling, relatif lantai dalam (minus = lebih rendah) |
+| `derived` | object | **hanya di ekspor**: `surface`, `shoulder`, `talud` (4 titik [x,y,z] meter), `center` (2 titik), `edgeLevels` (tinggi jalan di depan kedua ujung sisi) |
 
 ## nodes — titik sambungan tembok
 
@@ -47,7 +61,8 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Ru
 | `nodeA`, `nodeB` | string | id node ujung. Arah A→B menentukan "kiri/kanan" |
 | `thickness` | number | tebal tembok termasuk plester (0 untuk pemisah) |
 | `height` | number \| null | tinggi dari dasar tembok; `null` = ikut tinggi plafon ruangan di sebelahnya |
-| `kind` | `"wall"` \| `"separator"` | `separator` = garis pemisah ruang tanpa tembok (teras/carport terbuka) |
+| `kind` | `"wall"` \| `"separator"` \| `"fence"` | tembok bata; pemisah ruang (tanpa tembok, tebal 0, tidak dibangun); **pagar** (tetap membatasi ruangan, tinggi bawaan 150 cm bila `height` null, boleh diberi bukaan/gerbang) |
+| `fence` | `{ style: "besi" \| "bata_besi" \| "kayu", plinth }` | hanya pagar: gaya (jeruji besi, tembok bawah setinggi `plinth` + jeruji, bilah kayu); tiang tiap ±2 m |
 | `notes` | string | catatan |
 | `derived` | object | **hanya di ekspor**, lihat di bawah |
 
@@ -66,6 +81,7 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 | `floorLevel` | number | level lantai relatif lantai dalam (0) |
 | `ceilingHeight` | number | tinggi lantai ke plafon/bawah dak (untuk kanopi: tinggi pasang kanopi) |
 | `roof` | `"dak"` \| `"terbuka"` \| `"kanopi"` | penutup atas: dak/plafon, terbuka ke langit, atau kanopi bening (polikarbonat/kaca, dengan rangka gording ±1 m) |
+| `splitSides` | boolean | `false` (bawaan) = sisi segaris yang terpotong sambungan tembok (T) diukur sebagai satu sisi; `true` = per tembok. Hanya tampilan/pengeditan ukuran |
 | `measured` | boolean | "Sudah diukur" |
 | `measuredDiagonals` | [number\|null, number\|null] \| null | diagonal hasil ukur: [barat daya→timur laut, tenggara→barat laut] |
 | `notes` | string | |
@@ -79,15 +95,17 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 |---|---|---|
 | `id` | string | `o_…` |
 | `wallId` | string | tembok tempat bukaan |
-| `type` | string | `pintu`, `jendela`, `ventilasi`, `glass_block`, `bukaan`, `pintu_lipat`, `pintu_geser` (pintu geser kaca, kusen aluminium) |
+| `type` | string | `pintu`, `jendela`, `ventilasi` (jalusi berbingkai), `roster` (kisi blok berlubang ±20 cm), `glass_block`, `bukaan`, `pintu_lipat`, `pintu_geser` (pintu geser kaca, kusen aluminium), `pintu_geser_biasa` (pintu geser daun kayu penuh: `leaves` 1 = daun menggantung di muka tembok sisi `swing.side`, digeser ke ujung `swing.hinge`; 2–4 = dua rel), `lekukan` (ceruk/tonjolan di muka tembok, lihat `recess`), `exhaust` (exhaust fan) |
 | `offsetFrom` | `"A"` \| `"B"` | ujung acuan jarak |
-| `offset` | number | jarak dari **sudut plester** di ujung acuan sampai tepi bukaan terdekat |
+| `offset` | number | jarak dari **sudut plester** di ujung acuan sampai tepi bukaan terdekat Bila tembok tersambung segaris lewat titik yang hanya berisi pemisah (satu "bentang"), bukaan boleh melewati titik itu, jadi offset bisa negatif atau lebih dari panjang temboknya sendiri |
 | `width` | number | lebar bukaan |
 | `sill` | number | ambang bawah, dari lantai (dasar tembok) |
 | `head` | number | ambang atas, dari lantai |
 | `leaves` | number | jumlah daun (0 untuk bukaan tanpa daun); `pintu_geser`: jumlah panel kaca 2–4 |
 | `swing.side` | `"left"` \| `"right"` | sisi tembok tempat daun membuka, relatif arah A→B; `pintu_geser`: sisi tempat rel |
 | `swing.hinge` | `"A"` \| `"B"` | engsel di sisi bukaan yang dekat ujung A atau B |
+| `recess` | `{ depth, mode: "masuk" \| "menonjol" }` | hanya `lekukan`: kedalaman dari muka plester; `masuk` = ceruk (tembok tersisa tebal − depth), `menonjol` = tonjolan keluar. Muka = `swing.side`. Untuk `masuk`, `walls[].derived.pieces` tetap berlubang penuh; sisa tebalnya diisi saat menggambar |
+| `transom` | `{ height, kind: "jalusi" \| "kaca" }` | hanya pintu (`pintu`, `pintu_lipat`, `pintu_geser`): ventilasi atas menyatu di kusen. Daun pintu = `sill` … `head − height`, ventilasi = `head − height` … `head`. Daun minimal 60 cm |
 | `notes` | string | |
 | `derived` | object | **hanya di ekspor**: `{ startFromA, endFromA }` = posisi bukaan di garis as, diukur dari node A |
 
@@ -100,7 +118,7 @@ Bingkai lokal perabot: **x lokal = lebar**, **y lokal = dalam** (sisi belakang d
 | Field | Tipe | Arti |
 |---|---|---|
 | `id` | string | `f_…` |
-| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `zona_lantai`, `kotak` |
+| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `zona_lantai`, `tangga`, `kotak` |
 | `name` | string | nama bebas |
 | `x`, `y` | number | titik tengah tapak |
 | `rotation` | number | derajat, berlawanan jarum jam, 0–360 |
@@ -129,6 +147,7 @@ Parameter (`params`). Yang bersatuan panjang ikut dikonversi cm↔m; jumlah & pi
 | `closet_duduk` | `tinggiDuduk` |
 | `bak_mandi` | `tebal` (tebal dinding bak) |
 | `shower` | `kaca` (0/1 sekat kaca) |
+| `tangga` | `bentuk`: 0 = lurus, 1 = L (bordes di sudut, belok kanan; `mirror` = belok kiri), 2 = U; `lebarTangga` (lebar jalur L/U, panjang); `bordes` (anak tangga sebelum bordes, 0 = otomatis); `massif`: 1 = beton di bawah, 2 = melayang beton (kantilever: injakan beton ±14 cm tanpa penopang, masuk 5 cm ke dinding di sisi tembok), 0 = melayang (rangka besi); `bahan` injakan: 0 = keramik, 1 = kayu; `pegangan`: 0 / 1 = sisi terbuka / 2 = dua sisi. `width × depth` = tapak, `height` = tinggi naik. Jumlah anak tangga = round(height / 17,5), naik mulai dari sisi depan (−y) |
 | `zona_lantai` | `bahan`: 0 = rumput sintetis, 1 = batu koral/sikat, 2 = kerikil, 3 = deck kayu, 4 = keramik/granit, 5 = karpet, 6 = batu alam. Lapisan tipis di lantai (tinggi bawaan 2 cm), mis. strip rumput 1 m di dapur |
 
 `derived` (ekspor saja):

@@ -37,7 +37,7 @@ export interface FurnitureDef {
   mirrorLabels?: [string, string];
 }
 
-export const FURNITURE_GROUPS = ['Kamar tidur', 'Ruang tamu & makan', 'Penyimpanan', 'Dapur & cuci', 'Kamar mandi', 'Lantai & taman', 'Lainnya'];
+export const FURNITURE_GROUPS = ['Kamar tidur', 'Ruang tamu & makan', 'Penyimpanan', 'Dapur & cuci', 'Kamar mandi', 'Lantai & taman', 'Tangga', 'Lainnya'];
 
 /** Bahan zona lantai (nilai parameter 'bahan'). */
 export const FLOOR_ZONE_MATERIALS = [
@@ -296,6 +296,68 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
         ],
       },
     ],
+  },
+  tangga: {
+    label: 'Tangga',
+    group: 'Tangga',
+    // Tapak: lebar × dalam; tinggi = tinggi naik (lantai ke lantai atas). 240 × 340 → injakan ±25 cm untuk tinggi 300.
+    w: 240,
+    d: 340,
+    h: 300,
+    params: [
+      {
+        key: 'bentuk',
+        label: 'Bentuk',
+        def: 1,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Lurus' },
+          { v: 1, label: 'L (bordes di sudut)' },
+          { v: 2, label: 'U (bordes di belakang)' },
+        ],
+      },
+      { key: 'lebarTangga', label: 'Lebar jalur tangga (L/U)', def: 90, unit: 'cm', min: 30 },
+      { key: 'bordes', label: 'Anak tangga sebelum bordes (0 = otomatis)', def: 0, unit: 'n', min: 0, max: 40 },
+      {
+        key: 'massif',
+        label: 'Badan',
+        def: 1,
+        unit: 'opt',
+        options: [
+          { v: 1, label: 'Massif (beton di bawah)' },
+          { v: 2, label: 'Melayang beton (kantilever, tertanam di dinding)' },
+          { v: 0, label: 'Melayang (rangka besi)' },
+        ],
+      },
+      {
+        key: 'bahan',
+        label: 'Injakan',
+        def: 0,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Keramik/granit' },
+          { v: 1, label: 'Kayu' },
+        ],
+      },
+      {
+        key: 'pegangan',
+        label: 'Pegangan',
+        def: 1,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Tanpa' },
+          { v: 1, label: 'Sisi terbuka' },
+          { v: 2, label: 'Dua sisi' },
+        ],
+      },
+    ],
+    presets: [
+      { label: '240×340', w: 240, d: 340 },
+      { label: '200×300 (sempit)', w: 200, d: 300 },
+      { label: '100×450 (lurus)', w: 100, d: 450 },
+      { label: '200×300 (U)', w: 200, d: 300 },
+    ],
+    mirrorLabels: ['Belok kanan', 'Belok kiri'],
   },
   zona_lantai: {
     label: 'Zona lantai',

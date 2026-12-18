@@ -1,5 +1,5 @@
 // Geometri dan topologi tembok: panjang, perpanjangan sudut, posisi bukaan, pecah/sambung/las tembok.
-import type { Opening, Plan, PlanNode, Wall, WallKind } from '../model/types';
+import type { FenceSpec, Opening, Plan, PlanNode, Wall, WallKind } from '../model/types';
 import { newId } from '../model/ids';
 import { V, add, cross, dist, dot, norm, round2, roundV, scale, sub } from './vec';
 import { closestOnSegment, segmentIntersection } from './polygon';
@@ -43,7 +43,7 @@ export function wallEndExt(plan: Plan, w: Wall, end: 'A' | 'B'): number {
   const d = norm(sub(there, here));
   let ext = 0;
   for (const o of wallsAtNode(plan, nodeId)) {
-    if (o.id === w.id || o.kind !== 'wall') continue;
+    if (o.id === w.id || o.kind === 'separator') continue;
     const on = getNode(plan, otherEnd(o, nodeId));
     if (!on) continue;
     const od = norm(sub(nodePos(on), here));
@@ -51,6 +51,88 @@ export function wallEndExt(plan: Plan, w: Wall, end: 'A' | 'B'): number {
     ext = Math.max(ext, o.thickness / 2);
   }
   return ext;
+}
+
+/** Satu tembok dalam bentang segaris. Koordinat bentang r = off + sign · u (u = jarak dari node A tembok ini). */
+export interface RunItem {
+  wall: Wall;
+  off: number;
+  sign: 1 | -1;
+  length: number;
+}
+
+/** Tembok berikutnya yang segaris di nodeId, bila di titik itu hanya ada pemisah (tanpa tembok/pagar lain). */
+function runNeighbor(plan: Plan, w: Wall, nodeId: string): Wall | null {
+  const others = wallsAtNode(plan, nodeId).filter((o) => o.id !== w.id && o.kind !== 'separator');
+  if (others.length !== 1) return null;
+  const n = others[0];
+  if (n.kind !== w.kind || Math.abs(n.thickness - w.thickness) > 0.5 || (n.height ?? null) !== (w.height ?? null)) return null;
+  const here = getNode(plan, nodeId);
+  const wo = getNode(plan, otherEnd(w, nodeId));
+  const no = getNode(plan, otherEnd(n, nodeId));
+  if (!here || !wo || !no) return null;
+  const d1 = norm(sub(nodePos(wo), nodePos(here)));
+  const d2 = norm(sub(nodePos(no), nodePos(here)));
+  return d1.x * d2.x + d1.y * d2.y < -0.9995 ? n : null;
+}
+
+/**
+ * Bentang tembok: tembok segaris yang tersambung lewat titik yang hanya berisi pemisah (mis. garis batas
+ * "sumur cahaya"). Bukaan boleh melewati titik itu. Koordinat bentang = u tembok w.
+ */
+export function wallRun(plan: Plan, w: Wall): RunItem[] {
+  const lenOf = (x: Wall) => {
+    const [a, b] = wallEnds(plan, x);
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  };
+  const items: RunItem[] = [{ wall: w, off: 0, sign: 1, length: lenOf(w) }];
+  const seen = new Set([w.id]);
+  for (const dirSign of [1, -1] as const) {
+    let cur = items[0];
+    let node = dirSign === 1 ? w.nodeB : w.nodeA;
+    for (let guard = 0; guard < 100; guard++) {
+      const next = runNeighbor(plan, cur.wall, node);
+      if (!next || seen.has(next.id)) break;
+      seen.add(next.id);
+      const rNode = cur.off + cur.sign * (node === cur.wall.nodeA ? 0 : cur.length);
+      const Ln = lenOf(next);
+      const fromA = next.nodeA === node;
+      // Menjauhi titik sambung, r bertambah (dirSign 1) atau berkurang (dirSign -1).
+      const sign = (fromA ? dirSign : -dirSign) as 1 | -1;
+      const off = fromA ? rNode : rNode + dirSign * Ln;
+      const item = { wall: next, off, sign, length: Ln };
+      items.push(item);
+      cur = item;
+      node = otherEnd(next, node);
+    }
+  }
+  return items;
+}
+
+/** Batas bentang (koordinat bentang) dari muka plester ke muka plester di kedua ujung luar. */
+export function runBounds(plan: Plan, run: RunItem[]): { lo: number; hi: number } {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const it of run) {
+    const rA = it.off;
+    const rB = it.off + it.sign * it.length;
+    const loEnd: 'A' | 'B' = rA <= rB ? 'A' : 'B';
+    const lo1 = Math.min(rA, rB) + wallEndExt(plan, it.wall, loEnd);
+    const hi1 = Math.max(rA, rB) - wallEndExt(plan, it.wall, loEnd === 'A' ? 'B' : 'A');
+    lo = Math.min(lo, lo1);
+    hi = Math.max(hi, hi1);
+  }
+  return { lo, hi };
+}
+
+/** Rentang bukaan op dalam koordinat bentang (op harus berada di salah satu tembok bentang). */
+export function openingRangeInRun(plan: Plan, run: RunItem[], op: Opening): [number, number] | null {
+  const it = run.find((x) => x.wall.id === op.wallId);
+  if (!it) return null;
+  const s = openingStartFromA(plan, op);
+  const r0 = it.off + it.sign * s;
+  const r1 = it.off + it.sign * (s + op.width);
+  return [Math.min(r0, r1), Math.max(r0, r1)];
 }
 
 /** Posisi tepi awal bukaan, diukur di garis as dari node A (cm). */
@@ -103,6 +185,7 @@ export interface WallOpts {
   thickness?: number;
   kind?: WallKind;
   height?: number | null;
+  fence?: FenceSpec;
   notes?: string;
 }
 
@@ -114,6 +197,7 @@ export function addWall(plan: Plan, nodeA: string, nodeB: string, opts: WallOpts
     thickness: opts.kind === 'separator' ? 0 : opts.thickness ?? plan.settings.defaultWallThickness,
     height: opts.height ?? null,
     kind: opts.kind ?? 'wall',
+    ...(opts.kind === 'fence' ? { fence: { ...(opts.fence ?? { style: 'besi', plinth: 60 }) } } : {}),
     notes: opts.notes ?? '',
   };
   plan.walls.push(w);
@@ -329,9 +413,10 @@ function stepDuplicates(plan: Plan): boolean {
       continue;
     }
     // Tembok dobel: pertahankan yang lebih dulu ada.
-    if (k.kind === 'separator' && w.kind === 'wall') {
-      k.kind = 'wall';
+    if (k.kind === 'separator' && w.kind !== 'separator') {
+      k.kind = w.kind;
       k.thickness = w.thickness;
+      if (w.fence) k.fence = { ...w.fence };
     }
     const caps = captureOpenings(plan, w.id);
     plan.walls = plan.walls.filter((q) => q !== w);

@@ -1,4 +1,4 @@
-import type { Lot, OpeningType, Plan, RoofType, RoomType } from './types';
+import type { FenceSpec, FenceStyle, Lot, OpeningType, Plan, RoofType, RoomType } from './types';
 
 export const SCHEMA_VERSION = 3;
 
@@ -13,6 +13,15 @@ export const ROOM_TYPES: { value: RoomType; label: string }[] = [
 ];
 
 export const roomTypeLabel = (t: RoomType) => ROOM_TYPES.find((r) => r.value === t)?.label ?? t;
+
+/** Tinggi bawaan pagar (cm) bila tinggi tembok kosong. */
+export const FENCE_HEIGHT = 150;
+export const DEFAULT_FENCE: FenceSpec = { style: 'besi', plinth: 60 };
+export const FENCE_STYLES: { value: FenceStyle; label: string }[] = [
+  { value: 'besi', label: 'Besi (jeruji)' },
+  { value: 'bata_besi', label: 'Bata + besi' },
+  { value: 'kayu', label: 'Kayu (bilah)' },
+];
 
 export const ROOF_TYPES: { value: RoofType; label: string }[] = [
   { value: 'dak', label: 'Dak/plafon' },
@@ -35,11 +44,15 @@ export interface OpeningDefaults {
 export const OPENING_TYPES: Record<OpeningType, OpeningDefaults> = {
   pintu: { label: 'Pintu', width: 80, sill: 0, head: 210, leaves: 1 },
   jendela: { label: 'Jendela', width: 100, sill: 90, head: 210, leaves: 2 },
-  ventilasi: { label: 'Ventilasi/roster', width: 60, sill: 210, head: 240, leaves: 0 },
+  ventilasi: { label: 'Ventilasi (jalusi)', width: 60, sill: 210, head: 240, leaves: 0 },
+  roster: { label: 'Roster (blok berlubang)', width: 80, sill: 150, head: 210, leaves: 0 },
   glass_block: { label: 'Glass block', width: 60, sill: 150, head: 210, leaves: 0 },
   bukaan: { label: 'Bukaan tanpa daun', width: 90, sill: 0, head: 210, leaves: 0 },
   pintu_lipat: { label: 'Pintu lipat', width: 160, sill: 0, head: 210, leaves: 4 },
   pintu_geser: { label: 'Pintu geser kaca', width: 180, sill: 0, head: 220, leaves: 2 },
+  pintu_geser_biasa: { label: 'Pintu geser (daun penuh)', width: 90, sill: 0, head: 210, leaves: 1 },
+  lekukan: { label: 'Lekukan (ceruk/tonjolan)', width: 11, sill: 0, head: 40, leaves: 0 },
+  exhaust: { label: 'Exhaust fan', width: 25, sill: 200, head: 225, leaves: 0 },
 };
 
 export const OPENING_TYPE_LIST = Object.keys(OPENING_TYPES) as OpeningType[];
@@ -68,6 +81,7 @@ export function emptyPlan(): Plan {
     meta: { name: 'Rumah Tanjungsari', created: now, updated: now, notes: '' },
     settings: { defaultCeilingHeight: 320, slabThickness: 12, defaultWallThickness: 10 },
     lot: defaultLot(),
+    road: null,
     nodes: [],
     walls: [],
     rooms: [],

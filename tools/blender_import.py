@@ -34,7 +34,15 @@ COLORS = {
     "leaf": (0.55, 0.40, 0.27, 1.0),
     "glass": (0.65, 0.82, 0.94, 0.35),
     "glassblock": (0.80, 0.90, 0.96, 0.6),
-    "vent": (0.85, 0.85, 0.85, 1.0),
+    "vent": (0.85, 0.84, 0.81, 1.0),
+    "roster": (0.85, 0.82, 0.77, 1.0),
+    "exhaust": (0.94, 0.94, 0.93, 1.0),
+    "fence_metal": (0.23, 0.24, 0.27, 1.0),
+    "road": (0.33, 0.35, 0.36, 1.0),
+    "shoulder": (0.55, 0.60, 0.48, 1.0),
+    "talud": (0.71, 0.68, 0.63, 1.0),
+    "marka": (0.95, 0.95, 0.95, 1.0),
+    "exhaust_dark": (0.18, 0.20, 0.22, 1.0),
     "alu": (0.62, 0.64, 0.67, 1.0),
     "canopy": (0.87, 0.95, 0.98, 0.28),
     "canopy_frame": (0.44, 0.46, 0.49, 1.0),
@@ -164,6 +172,57 @@ def _unit(ax, ay, bx, by):
     return (dx / L, dy / L, L) if L > 1e-9 else (1.0, 0.0, 0.0)
 
 
+def fence_objects(w, a, d, der, base, pieces, gates):
+    """Pagar: tiang tiap ±2 m + isi (jeruji besi / bata bawah + jeruji / bilah kayu). Satuan meter."""
+    spec = w.get("fence") or {}
+    style = spec.get("style", "besi")
+    plinth = spec.get("plinth", 0.6) if style == "bata_besi" else 0.0
+    t = max(0.04, w["thickness"])
+    fill_mat = "leaf" if style == "kayu" else "fence_metal"
+    post_mat = {"kayu": "frame", "bata_besi": "wall"}.get(style, "fence_metal")
+    wall_md, fill_md, post_md = MeshData(), MeshData(), MeshData()
+
+    def bx(md, u0, u1, depth, z0, z1):
+        if u1 - u0 > 1e-3 and z1 - z0 > 1e-3:
+            md.add(*box(a, d, u0, u1, -depth / 2.0, depth / 2.0, base + z0, base + z1))
+
+    for u0, u1, z0, z1 in pieces:
+        if plinth > z0:
+            bx(wall_md, u0, u1, t, z0, min(z1, plinth))
+        zr0 = max(z0, plinth)
+        if z1 - zr0 < 0.01:
+            continue
+        if style == "kayu":
+            z = zr0 + 0.02
+            while z + 0.08 <= z1:
+                bx(fill_md, u0, u1, 0.025, z, z + 0.08)
+                z += 0.11
+        else:
+            bx(fill_md, u0, u1, 0.03, zr0, min(z1, zr0 + 0.04))
+            bx(fill_md, u0, u1, 0.03, z1 - 0.04, z1)
+            n = max(1, int(round((u1 - u0) / 0.12)))
+            for i in range(1, n):
+                u = u0 + (u1 - u0) * i / n
+                bx(fill_md, u - 0.008, u + 0.008, 0.016, zr0 + 0.04, z1 - 0.04)
+    start = -der.get("extA", 0.0)
+    end = der.get("length", 0.0) + der.get("extB", 0.0)
+    height = der.get("height", 1.5)
+    pw = min(0.08, t) if style == "besi" else t
+    n_post = max(1, int(round((end - start) / 2.0)))
+    for i in range(n_post + 1):
+        u = min(end - pw / 2, max(start + pw / 2, start + (end - start) * i / n_post))
+        if any(u + pw / 2 > s and u - pw / 2 < e for s, e in gates):
+            continue
+        bx(post_md, u - pw / 2, u + pw / 2, t + (0 if style == "besi" else 0.02), 0.0, height + (0 if style == "besi" else 0.05))
+    out = []
+    props = {"denah_id": w["id"], "jenis": "pagar", "gaya": style}
+    for md, part, mat in ((wall_md, "Tembok", "wall"), (fill_md, "Isi", fill_mat), (post_md, "Tiang", post_mat)):
+        if not md.empty():
+            out.append({"name": "Pagar_{}_{}".format(part, w["id"]), "collection": "Struktur", "material": mat,
+                        "mesh": md, "props": props})
+    return out
+
+
 def canopy_bars(poly, z, spacing=1.0, size=(0.04, 0.06)):
     """Gording kanopi: batang sejajar sisi panjang bounding box, dipotong poligon."""
     md = MeshData()
@@ -210,8 +269,14 @@ def plan_geometry(data, include_slab=True):
     objs = []
 
     # Tembok
+    gates = {}
+    for o in data.get("openings", []):
+        od = o.get("derived")
+        if od and o.get("sill", 0) < 0.01:
+            gates.setdefault(o["wallId"], []).append((od["startFromA"], od["endFromA"]))
     for w in walls.values():
-        if w.get("kind", "wall") != "wall":
+        kind = w.get("kind", "wall")
+        if kind not in ("wall", "fence"):
             continue
         a = nodes.get(w["nodeA"])
         b = nodes.get(w["nodeB"])
@@ -220,7 +285,10 @@ def plan_geometry(data, include_slab=True):
         dx, dy, L = _unit(a[0], a[1], b[0], b[1])
         der = w.get("derived") or {}
         base = der.get("base", 0.0)
-        pieces = der.get("pieces") or [[0.0, L, 0.0, w.get("height") or default_h]]
+        pieces = der.get("pieces") or [[0.0, L, 0.0, w.get("height") or (1.5 if kind == "fence" else default_h)]]
+        if kind == "fence":
+            objs.extend(fence_objects(w, a, (dx, dy), der, base, pieces, gates.get(w["id"], [])))
+            continue
         half = w["thickness"] / 2.0
         md = MeshData()
         for u0, u1, z0, z1 in pieces:
@@ -280,21 +348,91 @@ def plan_geometry(data, include_slab=True):
         head = min(wall_h, o["head"])
         half = w["thickness"] / 2.0 + 0.005
         t = o["type"]
-        frame, glass, leaf = MeshData(), MeshData(), MeshData()
+        frame, glass, leaf, vent = MeshData(), MeshData(), MeshData(), MeshData()
+        if t == "lekukan":
+            # Ceruk: tembok sudah dilubangi penuh (derived.pieces) → isi lagi sisa tebalnya. Tonjolan: balok di luar muka.
+            rc = o.get("recess") or {}
+            depth = rc.get("depth", 0.05)
+            th = w["thickness"] / 2.0
+            sg = 1.0 if (o.get("swing") or {}).get("side", "left") == "left" else -1.0
+            md = MeshData()
+            if rc.get("mode", "masuk") == "masuk":
+                lo, hi = sorted((-sg * th, sg * (th - depth)))
+            else:
+                lo, hi = sorted((sg * th, sg * (th + depth)))
+            if hi - lo > 1e-4:
+                md.add(*box(a, d, s, e, lo, hi, base + sill, base + head))
+                objs.append({"name": "Lekukan_" + o["id"], "collection": "Struktur", "material": "wall", "mesh": md,
+                             "props": {"denah_id": o["id"], "jenis": "lekukan", "bentuk": rc.get("mode", "masuk"),
+                                       "kedalaman_m": depth, "lebar_m": o["width"], "tinggi_m": o["head"] - o["sill"]}})
+            continue
         if t == "ventilasi":
-            glass.add(*box(a, d, s, e, -half * 0.6, half * 0.6, base + sill, base + head))
+            # Jalusi: kusen tipis + bilah horizontal tiap ±4 cm.
+            vf = 0.04
+            frame.add(*box(a, d, s, s + vf, -half, half, base + sill, base + head))
+            frame.add(*box(a, d, e - vf, e, -half, half, base + sill, base + head))
+            frame.add(*box(a, d, s, e, -half, half, base + sill, base + sill + vf))
+            frame.add(*box(a, d, s, e, -half, half, base + head - vf, base + head))
+            z = sill + vf + 0.03
+            while z < head - vf - 0.01:
+                glass.add(*box(a, d, s + vf, e - vf, -half * 0.55, half * 0.55, base + z, base + z + 0.012))
+                z += 0.04
+        elif t == "roster":
+            # Kisi blok roster ±20 cm setebal tembok.
+            wdt, hh = e - s, head - sill
+            nx = max(1, int(round(wdt / 0.2)))
+            ny = max(1, int(round(hh / 0.2)))
+            r2 = 0.015
+            for i in range(nx + 1):
+                u = s + wdt * i / nx
+                frame.add(*box(a, d, max(s, u - r2), min(e, u + r2), -half, half, base + sill, base + head))
+            for j in range(ny + 1):
+                zz = sill + hh * j / ny
+                frame.add(*box(a, d, s, e, -half, half, base + max(sill, zz - r2), base + min(head, zz + r2)))
         elif t == "glass_block":
             gb = min(0.04, half)
             glass.add(*box(a, d, s, e, -gb, gb, base + sill, base + head))
+        elif t == "exhaust":
+            # Exhaust fan: bingkai putih + kisi gelap.
+            bw = max(0.015, min(0.03, (e - s) / 8, (head - sill) / 8))
+            frame.add(*box(a, d, s, s + bw, -half - 0.01, half + 0.01, base + sill, base + head))
+            frame.add(*box(a, d, e - bw, e, -half - 0.01, half + 0.01, base + sill, base + head))
+            frame.add(*box(a, d, s + bw, e - bw, -half - 0.01, half + 0.01, base + sill, base + sill + bw))
+            frame.add(*box(a, d, s + bw, e - bw, -half - 0.01, half + 0.01, base + head - bw, base + head))
+            glass.add(*box(a, d, s + bw, e - bw, -0.005, 0.005, base + sill + bw, base + head - bw))
         elif t != "bukaan":
             frame.add(*box(a, d, s, s + FRAME, -half, half, base + sill, base + head))
             frame.add(*box(a, d, e - FRAME, e, -half, half, base + sill, base + head))
             frame.add(*box(a, d, s, e, -half, half, base + head - FRAME, base + head))
+            # Ventilasi atas menyatu di kusen pintu (bovenlicht): ambang tengah + jalusi/kaca.
+            tr = o.get("transom") if t in ("pintu", "pintu_lipat", "pintu_geser", "pintu_geser_biasa") else None
+            lh = head - tr["height"] if tr else head
+            if tr and lh < head - 0.005:
+                frame.add(*box(a, d, s + FRAME, e - FRAME, -half, half, base + lh - FRAME, base + lh))
+                if tr.get("kind") == "kaca":
+                    glass.add(*box(a, d, s + FRAME, e - FRAME, -0.005, 0.005, base + lh, base + head - FRAME))
+                else:
+                    z = lh + 0.03
+                    while z < head - FRAME - 0.01:
+                        vent.add(*box(a, d, s + FRAME, e - FRAME, -half * 0.55, half * 0.55, base + z, base + z + 0.012))
+                        z += 0.04
             if t == "jendela":
                 frame.add(*box(a, d, s, e, -half, half, base + sill, base + sill + FRAME))
                 glass.add(*box(a, d, s + FRAME, e - FRAME, -0.005, 0.005, base + sill + FRAME, base + head - FRAME))
-            elif t == "pintu_geser":
-                # Rel bawah + panel kaca berbingkai di dua jalur (tertutup, saling tumpang sedikit).
+            elif t == "pintu_geser_biasa" and int(round(o.get("leaves", 1))) <= 1:
+                # Model barn: satu daun di muka tembok + rel atas menjulur ke arah geser.
+                sg = 1.0 if (o.get("swing") or {}).get("side", "left") == "left" else -1.0
+                th = w["thickness"] / 2.0
+                lo, hi = sorted((sg * (th + 0.0075), sg * (th + 0.0425)))
+                leaf.add(*box(a, d, s - 0.03, e + 0.03, lo, hi, base + sill + 0.01, base + lh + 0.03))
+                wd = e - s
+                to_a = (o.get("swing") or {}).get("hinge", "A") == "A"
+                r0, r1 = (s - wd, e + 0.05) if to_a else (s - 0.05, e + wd)
+                lo2, hi2 = sorted((sg * (th + 0.01), sg * (th + 0.03)))
+                frame.add(*box(a, d, r0, r1, lo2, hi2, base + lh + 0.04, base + lh + 0.08))
+            elif t in ("pintu_geser", "pintu_geser_biasa"):
+                # Rel bawah + panel di dua jalur (tertutup, saling tumpang sedikit). Kaca berbingkai / daun kayu penuh.
+                solid = t == "pintu_geser_biasa"
                 frame.add(*box(a, d, s + FRAME, e - FRAME, -half, half, base + sill, base + sill + 0.02))
                 k = max(2, min(4, int(round(o.get("leaves", 2)))))
                 inner0, inner1 = s + FRAME, e - FRAME
@@ -302,12 +440,15 @@ def plan_geometry(data, include_slab=True):
                 pw = (inner1 - inner0 + (k - 1) * ov) / k
                 sg = 1.0 if (o.get("swing") or {}).get("side", "left") == "left" else -1.0
                 mid = sg * min(w["thickness"] * 0.2, 0.03)
-                z0, z1 = base + sill + 0.02, base + head - FRAME
+                z0, z1 = base + sill + 0.02, base + lh - FRAME
                 st = 0.04
                 for i in range(k):
                     u0 = inner0 + i * (pw - ov)
                     u1 = u0 + pw
                     off = mid + (0.022 if i % 2 else -0.022)
+                    if solid:
+                        leaf.add(*box(a, d, u0, u1, off - 0.0175, off + 0.0175, z0, z1))
+                        continue
                     for (pa, pb, za, zb) in ((u0, u0 + st, z0, z1), (u1 - st, u1, z0, z1),
                                              (u0 + st, u1 - st, z0, z0 + 0.06), (u0 + st, u1 - st, z1 - st, z1)):
                         frame.add(*box(a, d, pa, pb, off - 0.015, off + 0.015, za, zb))
@@ -319,16 +460,47 @@ def plan_geometry(data, include_slab=True):
                 step = (inner1 - inner0) / k
                 for i in range(k):
                     leaf.add(*box(a, d, inner0 + i * step + 0.002, inner0 + (i + 1) * step - 0.002,
-                                  -0.02, 0.02, base + sill, base + head - FRAME))
-        mat_glass = {"ventilasi": "vent", "glass_block": "glassblock"}.get(t, "glass")
-        mat_frame = "alu" if t == "pintu_geser" else "frame"
+                                  -0.02, 0.02, base + sill, base + lh - FRAME))
+        mat_glass = {"ventilasi": "vent", "glass_block": "glassblock", "exhaust": "exhaust_dark"}.get(t, "glass")
+        mat_frame = {"pintu_geser": "alu", "roster": "roster", "exhaust": "exhaust"}.get(t, "frame")
         label = "{}_{}".format(t, o["id"])
         props = {"denah_id": o["id"], "jenis": t, "lebar_m": o["width"], "ambang_bawah_m": o["sill"],
                  "ambang_atas_m": o["head"]}
-        for md, part, mat in ((frame, "Kusen", mat_frame), (glass, "Kaca", mat_glass), (leaf, "Daun", "leaf")):
+        for md, part, mat in ((frame, "Kusen", mat_frame), (glass, "Kaca", mat_glass), (leaf, "Daun", "leaf"),
+                              (vent, "Ventilasi", "vent")):
             if not md.empty():
                 objs.append({"name": "{}_{}".format(part, label), "collection": "Pintu_Jendela",
                              "material": mat, "mesh": md, "props": props})
+
+    # Jalan (simulasi): aspal, bahu, talud, marka putus-putus — dari road.derived (meter).
+    rd = (data.get("road") or {}).get("derived") or {}
+    for key, mat in (("surface", "road"), ("shoulder", "shoulder"), ("talud", "talud")):
+        pts = rd.get(key)
+        if pts and len(pts) == 4:
+            md = MeshData()
+            md.add([tuple(p) for p in pts], [(0, 1, 2, 3)])
+            objs.append({"name": "Jalan_" + key, "collection": "Lingkungan", "material": mat, "mesh": md,
+                         "props": {"jenis": "jalan_" + key}})
+    center = rd.get("center")
+    surf = rd.get("surface")
+    if center and surf:
+        (x0, y0, z0), (x1, y1, z1) = center
+        total = math.hypot(x1 - x0, y1 - y0)
+        nx, ny = surf[3][0] - surf[0][0], surf[3][1] - surf[0][1]
+        nl = math.hypot(nx, ny) or 1.0
+        nx, ny = nx / nl * 0.06, ny / nl * 0.06
+        md = MeshData()
+        s = 0.0
+        while total > 0 and s + 1.5 <= total:
+            pts = []
+            for k, o in ((s, -1), (s + 1.5, -1), (s + 1.5, 1), (s, 1)):
+                f = k / total
+                pts.append((x0 + (x1 - x0) * f + nx * o, y0 + (y1 - y0) * f + ny * o, z0 + (z1 - z0) * f + 0.006))
+            md.add(pts, [(0, 1, 2, 3)])
+            s += 3.0
+        if not md.empty():
+            objs.append({"name": "Jalan_marka", "collection": "Lingkungan", "material": "marka", "mesh": md,
+                         "props": {"jenis": "marka"}})
 
     # Perabot: mesh dalam bingkai lokal, objek diletakkan & diputar di titik tengah tapaknya.
     for f in data.get("furniture", []):
@@ -412,7 +584,7 @@ def build_from_json(path, prefix="DE_", offset=(0, 0, 0), clear=True, include_sl
     root = _collection(bpy, prefix + "Denah", bpy.context.scene.collection)
     if clear:
         _clear(bpy, root)
-    colls = {k: _collection(bpy, prefix + k, root) for k in ("Struktur", "Lantai", "Pintu_Jendela", "Perabot")}
+    colls = {k: _collection(bpy, prefix + k, root) for k in ("Struktur", "Lantai", "Pintu_Jendela", "Perabot", "Lingkungan")}
     ox, oy, oz = (float(v) for v in offset)
     summary = {k: 0 for k in colls}
     for item in objs:

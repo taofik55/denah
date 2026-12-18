@@ -1,6 +1,7 @@
 // State aplikasi: plan + seleksi + undo/redo + simpan otomatis (lewat fungsi simpan proyek aktif).
 import type { Plan, Selection } from './types';
 import { syncRooms } from '../geometry/rooms';
+import { fitLotToBuilding } from '../geometry/outline';
 
 const MAX_HISTORY = 200;
 
@@ -76,6 +77,8 @@ export class Store {
 
   private finish(snap: string) {
     syncRooms(this.plan);
+    // Kavling mengikuti bangunan (bila diaktifkan).
+    if (this.plan.lot.follow) fitLotToBuilding(this.plan, this.plan.lot.follow.margin);
     if (JSON.stringify(this.plan) === snap) {
       this.emit('plan');
       return;

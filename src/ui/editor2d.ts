@@ -1,11 +1,12 @@
 // Editor denah 2D (SVG): gambar tembok, pilih/seret, pasang bukaan, garis ukuran, zoom/pan/pinch.
-import type { FurnitureType, OpeningType, Plan } from '../model/types';
+import type { Furniture, FurnitureType, OpeningType, Plan, WallKind } from '../model/types';
+import { newId } from '../model/ids';
 import type { Store } from '../model/store';
 import { fmtArea, fmtCm, OPENING_TYPES } from '../model/plan';
 import { V, add, dist, dot, left, lerp, norm, roundV, scale, sub } from '../geometry/vec';
 import { centroid, offsetPolygon, polygonArea } from '../geometry/polygon';
-import { roomEdges, roomInnerPolygon, roomCenterPolygon, edgeWallMap, edgeKey } from '../geometry/rooms';
-import { WallLayout, placeOpeningAt, wallLayout, updateOpening } from '../geometry/openings';
+import { roomInnerPolygon, roomCenterPolygon, roomSides, edgeWallMap, edgeKey } from '../geometry/rooms';
+import { OpeningGroupItem, WallLayout, openingGroup, pasteOpenings, placeOpeningAt, recessOf, wallLayout, updateOpening } from '../geometry/openings';
 import {
   addWallBetween,
   endCompass,
@@ -26,8 +27,24 @@ import { esc, promptNumber, toast } from './dialogs';
 import { FURNITURE } from '../model/furniture';
 import { furnitureCorners, getFurniture, makeFurniture, snapFurnitureToWalls } from '../geometry/furniture';
 import { furnitureSymbol } from './furniture2d';
+import { gradePct, roadGeom } from '../geometry/road';
 
-export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture';
+export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture' | 'paste';
+
+/** Isi salinan: kelompok bukaan (dengan posisi relatif) atau perabot. Disimpan juga di localStorage (lintas proyek). */
+export type Clip =
+  | { kind: 'openings'; label: string; ops: OpeningGroupItem[] }
+  | { kind: 'furniture'; label: string; items: Furniture[] };
+
+const CLIP_KEY = 'denah3d.clipboard';
+function loadClip(): Clip | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CLIP_KEY) ?? 'null');
+    return c && (c.kind === 'openings' || c.kind === 'furniture') ? (c as Clip) : null;
+  } catch {
+    return null;
+  }
+}
 
 type Gesture =
   | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; panned: boolean }
@@ -69,7 +86,10 @@ export class Editor2D {
   tool: Tool = 'select';
   angleMode = 90;
   thickness = 10;
-  separator = false;
+  /** Salinan untuk ditempel (Ctrl+C / Ctrl+V, tombol Salin di panel). */
+  clip: Clip | null = loadClip();
+  /** Jenis tembok baru saat menggambar. */
+  wallKind: WallKind = 'wall';
   openingType: OpeningType = 'pintu';
   /** Ukuran bukaan baru (cm) untuk alat Bukaan; kosong = ukuran bawaan jenisnya. */
   openingSize: { width?: number; height?: number } = {};
@@ -183,6 +203,19 @@ export class Editor2D {
         ys.push(y);
       }
     }
+    // Jalan ditampilkan: ikutkan kavling/batas dan lebar jalan di depan sisinya (tanpa perpanjangan).
+    const rg = plan.road ? roadGeom(plan) : null;
+    if (rg && plan.road) {
+      const o = plan.road.gap + plan.road.width;
+      for (const p of [rg.a, rg.b, add(rg.a, scale(rg.n, o)), add(rg.b, scale(rg.n, o))]) {
+        xs.push(p.x);
+        ys.push(p.y);
+      }
+      for (const [x, y] of plan.lot.polygon) {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
     if (!xs.length) {
       xs.push(0, 1000);
       ys.push(0, 800);
@@ -241,7 +274,7 @@ export class Editor2D {
     const a = this.draw.last;
     const b = roundV(p);
     const err = this.store.commit((plan) => {
-      addWallBetween(plan, a, b, { thickness: this.thickness, kind: this.separator ? 'separator' : 'wall' });
+      addWallBetween(plan, a, b, { thickness: this.thickness, kind: this.wallKind });
     });
     if (err) {
       toast(err, 'error');
@@ -330,6 +363,44 @@ export class Editor2D {
   }
 
   /**
+   * Ubah panjang satu sisi ruangan. Sisi gabungan (beberapa tembok segaris): yang diketik panjang total,
+   * dan potongan di ujung yang tidak ditahan yang memanjang/memendek.
+   */
+  async editSideLength(wallId: string, roomId: string) {
+    const plan = this.store.plan;
+    const room = plan.rooms.find((r) => r.id === roomId);
+    const side = room ? roomSides(plan, room).find((s) => s.wallIds.includes(wallId)) : null;
+    if (!room || !side || side.edges.length < 2) return this.editWallLength(wallId, roomId);
+    const first = side.edges[0];
+    const last = side.edges[side.edges.length - 1];
+    if (!first.wallId || !last.wallId) return this.editWallLength(wallId, roomId);
+    const d = sub(side.innerB, side.innerA);
+    const [labA, labB] = Math.abs(d.x) >= Math.abs(d.y) ? (d.x > 0 ? ['barat', 'timur'] : ['timur', 'barat']) : d.y > 0 ? ['selatan', 'utara'] : ['utara', 'selatan'];
+    const res = await promptNumber({
+      title: `Sisi dalam — ${room.name}`,
+      label: `Panjang plester ke plester (${side.edges.length} tembok segaris)`,
+      value: Math.round(side.length * 100) / 100,
+      unit: 'cm',
+      choices: [
+        { label: `Tahan ujung ${labA}`, value: 'A' },
+        { label: `Tahan ujung ${labB}`, value: 'B' },
+      ],
+      hint: 'Ujung yang ditahan diam; potongan tembok di ujung seberang yang berubah panjang. Tembok yang tersambung di ujung itu ikut bergeser sejajar.',
+    });
+    if (!res) return;
+    const delta = res.value - side.length;
+    const e = res.choice === 'A' ? last : first;
+    const target = e.length + delta;
+    if (!(target >= 1)) {
+      toast(`Terlalu pendek: potongan ujung ${res.choice === 'A' ? labB : labA} hanya ${fmtCm(e.length)} cm. Pisahkan sisi di panel ruangan untuk mengatur per tembok.`, 'error');
+      return;
+    }
+    const fixed = res.choice === 'A' ? e.a : e.b;
+    const err = this.store.commit((p) => setWallLength(p, e.wallId!, target, fixed, roomId));
+    if (err) toast(err, 'error');
+  }
+
+  /**
    * Posisi & rotasi perabot untuk titik tengah p: menempel tembok bila dekat / menembus, bila tidak dibulatkan 1 cm.
    * orient = perabot baru: diputar membelakangi tembok terdekat.
    */
@@ -339,6 +410,73 @@ export class Editor2D {
       if (sn.wallIds.length) return { x: sn.p.x, y: sn.p.y, rotation: sn.rotation };
     }
     return { x: Math.round(p.x), y: Math.round(p.y), rotation: f.rotation };
+  }
+
+  /** Salin pilihan (bukaan beserta yang bertumpuk dengannya, atau perabot). Kembalikan salinannya, atau null. */
+  copySelection(): Clip | null {
+    const plan = this.store.plan;
+    const sel = this.store.selection;
+    let c: Clip | null = null;
+    if (sel?.kind === 'opening') {
+      const op = getOpening(plan, sel.id);
+      if (op) {
+        const ops = openingGroup(plan, op);
+        c = { kind: 'openings', label: ops.map((g) => OPENING_TYPES[g.op.type].label).join(' + '), ops };
+      }
+    } else if (sel?.kind === 'furniture') {
+      const f = getFurniture(plan, sel.id);
+      if (f) c = { kind: 'furniture', label: f.name, items: [JSON.parse(JSON.stringify(f))] };
+    }
+    if (!c) return null;
+    this.clip = c;
+    try {
+      localStorage.setItem(CLIP_KEY, JSON.stringify(c));
+    } catch {
+      /* simpanan penuh/terblokir: salinan tetap ada selama sesi */
+    }
+    return c;
+  }
+
+  /**
+   * Tempel salinan: bukaan di tembok wallId (berpusat di proyeksi p), perabot di titik p.
+   * Dipakai dari ketukan 2D maupun klik 3D. Mode tempel tetap aktif supaya bisa berkali-kali.
+   */
+  pasteAt(wallId: string | null, p: V) {
+    const c = this.clip;
+    if (!c) return;
+    if (c.kind === 'openings') {
+      if (!wallId) {
+        toast('Ketuk tepat di tembok untuk menempel bukaan.', 'warn');
+        return;
+      }
+      let ids: string[] = [];
+      const err = this.store.commit((pl) => {
+        const r = pasteOpenings(pl, wallId, p, c.ops);
+        if (r.error) return r.error;
+        ids = r.ids!;
+        this.refitFurniture(pl);
+      });
+      if (err) toast(err, 'error');
+      else {
+        this.store.select({ kind: 'opening', id: ids[0] });
+        toast(`Ditempel: ${c.label}. Ketuk tembok lain untuk menempel lagi, Esc untuk selesai.`, 'ok');
+      }
+      return;
+    }
+    const src = c.items[0];
+    const f: Furniture = { ...(JSON.parse(JSON.stringify(src)) as Furniture), id: newId('f') };
+    Object.assign(f, this.placeFurniture(f, p));
+    const err = this.store.commit((pl) => void pl.furniture.push(f));
+    if (err) toast(err, 'error');
+    else {
+      this.store.select({ kind: 'furniture', id: f.id });
+      toast(`Ditempel: ${c.label}. Ketuk lagi untuk menempel lagi, Esc untuk selesai.`, 'ok');
+    }
+  }
+
+  /** Setelah tonjolan tembok berubah: dorong keluar semua perabot yang tertembus (bila nempel tembok aktif). */
+  refitFurniture(plan: Plan) {
+    for (const f of plan.furniture) this.fitFurniture(plan, f.id);
   }
 
   /** Setelah ukuran/rotasi berubah: dorong keluar dari tembok yang tertembus (bila nempel tembok aktif). */
@@ -369,7 +507,7 @@ export class Editor2D {
         const n = r.nodeIds.length;
         const d = r.nodeIds.map((id, i) => {
           const w = map.get(edgeKey(id, r.nodeIds[(i + 1) % n]));
-          return w && w.kind === 'wall' ? -w.thickness / 2 : 0;
+          return w && w.kind !== 'separator' ? -w.thickness / 2 : 0;
         });
         out.push(...offsetPolygon(center, d));
       }
@@ -555,7 +693,8 @@ export class Editor2D {
     if (!g) return;
     if (g.type === 'node' || g.type === 'opening' || g.type === 'furniture' || g.type === 'wallmove') {
       const welds = g.type === 'node' || g.type === 'wallmove';
-      if (g.moved && !cancel) this.store.endTransient(welds ? (pl) => weld(pl, 1) : undefined);
+      const after = welds ? (pl: Plan) => weld(pl, 1) : g.type === 'opening' ? (pl: Plan) => this.refitFurniture(pl) : undefined;
+      if (g.moved && !cancel) this.store.endTransient(after);
       else this.store.cancelTransient();
       this.snapped = null;
       return;
@@ -584,7 +723,7 @@ export class Editor2D {
     switch (this.tool) {
       case 'select':
         if (info.kind === 'dim') {
-          void this.editWallLength(info.wall, info.room || null);
+          void (info.room ? this.editSideLength(info.wall, info.room) : this.editWallLength(info.wall, null));
         } else if (info.kind === 'wall' || info.kind === 'room' || info.kind === 'opening' || info.kind === 'node') {
           this.store.select({ kind: info.kind, id: info.id });
         } else {
@@ -626,6 +765,14 @@ export class Editor2D {
           this.setTool('select');
           toast(`${FURNITURE[f.type].label} dipasang. Seret untuk memindah, atur ukuran di panel.`, 'ok');
         }
+        break;
+      }
+      case 'paste': {
+        let wallId: string | null = null;
+        if (info.kind === 'wall') wallId = info.id;
+        else if (info.kind === 'dim') wallId = info.wall;
+        else if (info.kind === 'opening') wallId = getOpening(plan, info.id)?.wallId ?? null;
+        this.pasteAt(wallId, world);
         break;
       }
       case 'walk':
@@ -683,6 +830,37 @@ export class Editor2D {
     // Kavling
     const lot = plan.lot.polygon.map(([x, y]) => this.toScreen({ x, y }));
     if (lot.length >= 3) out.push(`<polygon class="lot" points="${pts(lot)}"/>`);
+    // Jalan (simulasi): aspal, bahu, marka, panah turun, beda tinggi di kedua ujung depan kavling.
+    const rg = plan.road ? roadGeom(plan) : null;
+    if (rg && plan.road) {
+      const rd = plan.road;
+      const sp = (ps: { x: number; y: number }[]) => pts(ps.map((p) => this.toScreen(p)));
+      if (rg.shoulder) out.push(`<polygon class="road-shoulder" points="${sp(rg.shoulder)}"/>`);
+      out.push(`<polygon class="road" points="${sp(rg.road)}"/>`);
+      const [c0, c1] = rg.center.map((p) => this.toScreen(p));
+      out.push(`<line class="road-mark" x1="${c0.x}" y1="${c0.y}" x2="${c1.x}" y2="${c1.y}"/>`);
+      const c = add(rg.mid, scale(rg.n, rd.gap + rd.width / 2));
+      const A = this.toScreen(add(c, scale(rg.down, -120)));
+      const B = this.toScreen(add(c, scale(rg.down, 120)));
+      const d = norm(sub(B, A));
+      const hs = 10;
+      out.push(
+        `<g class="road-arrow"><line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>` +
+          `<polygon points="${B.x},${B.y} ${B.x - d.x * hs - d.y * hs * 0.6},${B.y - d.y * hs + d.x * hs * 0.6} ${B.x - d.x * hs + d.y * hs * 0.6},${B.y - d.y * hs - d.x * hs * 0.6}"/></g>`,
+      );
+      const lc = this.toScreen(add(c, scale(rg.down, -120 - 40 / this.s)));
+      out.push(
+        `<g class="road-label" transform="translate(${lc.x.toFixed(1)},${lc.y.toFixed(1)})"><text y="0">Jalan · turun ${fmtCm(rd.slope)}° (${fmtCm(gradePct(rd.slope))}%) ke ${rd.downTo}</text></g>`,
+      );
+      const sgn = (z: number) => `${z > 0 ? '+' : z < 0 ? '−' : '±'}${fmtCm(Math.abs(z))}`;
+      for (const [p, z] of [
+        [rg.a, rg.edgeZ[0]],
+        [rg.b, rg.edgeZ[1]],
+      ] as const) {
+        const q = this.toScreen(add(p, scale(rg.n, rd.gap + 25)));
+        out.push(`<g class="road-lvl" transform="translate(${q.x.toFixed(1)},${q.y.toFixed(1)})"><text>${sgn(z)} cm</text></g>`);
+      }
+    }
 
     // Ruangan
     out.push(
@@ -725,7 +903,25 @@ export class Editor2D {
             add(add(L.a, scale(L.dir, u1)), scale(L.n, h)),
             add(add(L.a, scale(L.dir, u0)), scale(L.n, h)),
           ].map((p) => this.toScreen(p));
-          out.push(`<polygon class="wall${isSel ? ' sel' : ''}" points="${pts(q)}"/>`);
+          out.push(`<polygon class="${w.kind === 'fence' ? 'fence' : 'wall'}${isSel ? ' sel' : ''}" points="${pts(q)}"/>`);
+        }
+        if (w.kind === 'fence') {
+          // Garis tengah + tiang tiap ±2 m.
+          for (const [u0, u1] of L.solids) {
+            const p0 = this.toScreen(add(L.a, scale(L.dir, u0)));
+            const p1 = this.toScreen(add(L.a, scale(L.dir, u1)));
+            out.push(`<line class="fence-mid" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}"/>`);
+          }
+          const start = -L.extA;
+          const end = L.length + L.extB;
+          const n = Math.max(1, Math.round((end - start) / 200));
+          const r = Math.max(2, (h + 1) * this.s);
+          for (let i = 0; i <= n; i++) {
+            const u = Math.min(end - h, Math.max(start + h, start + ((end - start) * i) / n));
+            if (L.ops.some((o) => u + h > o.s && u - h < o.e && o.op.sill < 1)) continue;
+            const c = this.toScreen(add(L.a, scale(L.dir, u)));
+            out.push(`<rect class="fence-post" x="${(c.x - r).toFixed(1)}" y="${(c.y - r).toFixed(1)}" width="${(2 * r).toFixed(1)}" height="${(2 * r).toFixed(1)}"/>`);
+          }
         }
       }
       const hw = Math.max(16, w.thickness * this.s + 6);
@@ -738,7 +934,8 @@ export class Editor2D {
     // sesudah bukaan bawahnya, dan diketuk dari pinggir luar tembok.
     for (const L of layouts) {
       const high = (o: WallLayout['ops'][number]) =>
-        L.ops.some((x) => x !== o && x.s < o.e - 0.01 && o.s < x.e - 0.01 && x.op.sill < o.op.sill);
+        o.op.type !== 'lekukan' &&
+        L.ops.some((x) => x !== o && x.op.type !== 'lekukan' && x.s < o.e - 0.01 && o.s < x.e - 0.01 && x.op.sill < o.op.sill);
       const ordered = [...L.ops].sort((x, y) => Number(high(x)) - Number(high(y)));
       for (const o of ordered) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id, high(o)));
     }
@@ -800,16 +997,16 @@ export class Editor2D {
       const bb = roomBox.get(r.id)!;
       const roomSel = sel?.kind === 'room' && sel.id === r.id;
       const roomBig = Math.min(bb.w, bb.h) >= 110;
-      for (const e of roomEdges(plan, r)) {
-        if (!e.wallId) continue;
-        inRoom.add(e.wallId);
-        const wallSel = sel?.kind === 'wall' && sel.id === e.wallId;
-        if (!(roomBig || roomSel || wallSel) || e.length * this.s < 40) continue;
-        const mid = lerp(e.innerA, e.innerB, 0.5);
-        const inward = left(norm(sub(e.innerB, e.innerA)));
+      for (const sd of roomSides(plan, r)) {
+        if (!sd.wallIds.length) continue;
+        sd.wallIds.forEach((id) => inRoom.add(id));
+        const wallSel = sel?.kind === 'wall' && sd.wallIds.includes(sel.id);
+        if (!(roomBig || roomSel || wallSel) || sd.length * this.s < 40) continue;
+        const mid = lerp(sd.innerA, sd.innerB, 0.5);
+        const inward = left(norm(sub(sd.innerB, sd.innerA)));
         const sm = this.toScreen(mid);
         const pos = { x: sm.x + inward.x * 13, y: sm.y - inward.y * 13 };
-        out.push(this.dimLabel(pos, fmtCm(e.length), e.wallId, r.id));
+        out.push(this.dimLabel(pos, fmtCm(sd.length), sd.wallIds[0], r.id));
       }
     }
     for (const L of layouts) {
@@ -971,12 +1168,49 @@ export class Editor2D {
     const sg = op.swing.side === 'left' ? 1 : -1;
     const face = sg * h;
     const w = o.e - o.s;
+    if (op.type === 'lekukan') {
+      // Ceruk: bagian muka tembok yang masuk; tonjolan: tambahan di luar muka. Garis putus-putus = di bawah bidang potong.
+      const r = recessOf(op);
+      const v0 = r.mode === 'masuk' ? face - sg * r.depth : face;
+      const v1 = r.mode === 'masuk' ? face : face + sg * r.depth;
+      const poly = [at(o.s, v0), at(o.e, v0), at(o.e, v1), at(o.s, v1)];
+      const pad = 4 / this.s;
+      const lo = Math.min(v0, v1) - pad;
+      const hi = Math.max(v0, v1) + pad;
+      const hit = [at(o.s - pad, lo), at(o.e + pad, lo), at(o.e + pad, hi), at(o.s - pad, hi)];
+      return (
+        `<g class="op${selected ? ' sel' : ''}"><polygon class="op-recess op-recess-${r.mode}" points="${pts(poly)}"/></g>` +
+        `<polygon class="hit op-hit" data-kind="opening" data-id="${op.id}" points="${pts(hit)}"/>`
+      );
+    }
     switch (op.type) {
       case 'jendela': {
         parts.push(`<polygon class="op-win" points="${pts(rect)}"/>`);
         parts.push(line(at(o.s, 0), at(o.e, 0), 'op-glass'));
         const k = Math.max(1, op.leaves);
         for (let i = 1; i < k; i++) parts.push(line(at(o.s + (w * i) / k, -h), at(o.s + (w * i) / k, h)));
+        break;
+      }
+      case 'exhaust': {
+        // Kotak kipas: bingkai + silang + poros.
+        parts.push(`<polygon class="op-exhaust" points="${pts(rect)}"/>`);
+        parts.push(line(at(o.s, -h), at(o.e, h), 'op-exhaust-line'), line(at(o.s, h), at(o.e, -h), 'op-exhaust-line'));
+        const c = at((o.s + o.e) / 2, 0);
+        parts.push(`<circle class="op-exhaust-hub" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${Math.max(1.5, Math.min(w, 2 * h) * 0.15 * this.s).toFixed(1)}"/>`);
+        break;
+      }
+      case 'roster': {
+        // Deretan blok roster (±20 cm) dengan lubang di tengah tiap blok.
+        parts.push(`<polygon class="op-roster" points="${pts(rect)}"/>`);
+        const m = Math.max(1, Math.round(w / 20));
+        const cw = w / m;
+        for (let i = 0; i < m; i++) {
+          const u0 = o.s + i * cw;
+          if (i) parts.push(line(at(u0, -h), at(u0, h), 'op-roster-line'));
+          const hu = Math.min(cw * 0.25, 5);
+          const hv = Math.min(h * 0.45, 4);
+          parts.push(`<polygon class="op-roster-hole" points="${pts([at(u0 + cw / 2 - hu, -hv), at(u0 + cw / 2 + hu, -hv), at(u0 + cw / 2 + hu, hv), at(u0 + cw / 2 - hu, hv)])}"/>`);
+        }
         break;
       }
       case 'ventilasi': {
@@ -998,10 +1232,25 @@ export class Editor2D {
       case 'bukaan':
         parts.push(`<polygon class="op-open" points="${pts(rect)}"/>`);
         break;
-      case 'pintu_geser': {
-        // Panel kaca di dua rel, saling tumpang sedikit; rel bergeser ke sisi yang dipilih.
+      case 'pintu_geser':
+      case 'pintu_geser_biasa': {
+        // Panel di dua rel, saling tumpang sedikit; rel bergeser ke sisi yang dipilih.
+        // Pintu geser biasa 1 daun: daun menggantung di muka tembok (model barn), rel menjulur ke arah geser.
         parts.push(line(at(o.s, -h), at(o.s, h), 'op-jamb'), line(at(o.e, -h), at(o.e, h), 'op-jamb'));
-        const k = Math.max(2, Math.min(4, Math.round(op.leaves)));
+        const solid = op.type === 'pintu_geser_biasa';
+        const cls = solid ? 'op-slide-solid' : 'op-slide';
+        const kk = Math.max(1, Math.min(4, Math.round(op.leaves)));
+        if (solid && kk === 1) {
+          const v0 = face + sg * 1;
+          const v1 = face + sg * 4;
+          parts.push(`<polygon class="${cls}" points="${pts([at(o.s - 3, v0), at(o.e + 3, v0), at(o.e + 3, v1), at(o.s - 3, v1)])}"/>`);
+          const toA = op.swing.hinge === 'A';
+          const r0 = toA ? o.s - w : o.s - 3;
+          const r1 = toA ? o.e + 3 : o.e + w;
+          parts.push(line(at(r0, face + sg * 5.5), at(r1, face + sg * 5.5), 'op-rail'));
+          break;
+        }
+        const k = Math.max(2, kk);
         const ov = Math.min(5, w / k / 4);
         const pw = (w + (k - 1) * ov) / k;
         const t1 = Math.max(1, h * 0.35);
@@ -1010,7 +1259,7 @@ export class Editor2D {
           const u0 = o.s + i * (pw - ov);
           const v = mid + (i % 2 ? t1 : -t1) * 0.6;
           const pr = [at(u0, v - 1), at(u0 + pw, v - 1), at(u0 + pw, v + 1), at(u0, v + 1)];
-          parts.push(`<polygon class="op-slide" points="${pts(pr)}"/>`);
+          parts.push(`<polygon class="${cls}" points="${pts(pr)}"/>`);
         }
         break;
       }
@@ -1040,6 +1289,8 @@ export class Editor2D {
         break;
       }
     }
+    // Ventilasi atas menyatu di pintu: garis putus-putus di as tembok (di atas bidang potong).
+    if (op.transom) parts.push(line(at(o.s, 0), at(o.e, 0), 'op-transom'));
     const pad = 4 / this.s;
     const hit = [at(o.s - pad, -h - pad), at(o.e + pad, -h - pad), at(o.e + pad, h + pad), at(o.s - pad, h + pad)];
     return (

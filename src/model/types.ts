@@ -10,8 +10,19 @@ export interface PlanNode {
   y: number;
 }
 
-/** 'wall' = tembok bata, 'separator' = garis pemisah ruang (tanpa tembok, tebal 0, tidak dibangun di 3D). */
-export type WallKind = 'wall' | 'separator';
+/**
+ * 'wall' = tembok bata, 'separator' = garis pemisah ruang (tanpa tembok, tebal 0, tidak dibangun di 3D),
+ * 'fence' = pagar (tetap membatasi ruangan; tinggi bawaan 150 cm; gaya di Wall.fence).
+ */
+export type WallKind = 'wall' | 'separator' | 'fence';
+
+export type FenceStyle = 'besi' | 'bata_besi' | 'kayu';
+
+export interface FenceSpec {
+  style: FenceStyle;
+  /** Tinggi tembok bawah (cm) untuk gaya 'bata_besi'. */
+  plinth: number;
+}
 
 export interface Wall {
   id: Id;
@@ -22,6 +33,8 @@ export interface Wall {
   /** Tinggi tembok (cm) dari dasar tembok. null = otomatis mengikuti tinggi plafon ruangan di sebelahnya. */
   height: number | null;
   kind: WallKind;
+  /** Hanya untuk kind 'fence'. */
+  fence?: FenceSpec;
   notes: string;
 }
 
@@ -46,13 +59,40 @@ export interface Room {
   ceilingHeight: number;
   /** Penutup atas. Kanopi dipasang setinggi ceilingHeight. */
   roof: RoofType;
+  /** false = sisi segaris yang bersambung (mis. terpotong sambungan T) diukur sebagai satu sisi. */
+  splitSides: boolean;
   measured: boolean;
   /** Diagonal hasil ukur (cm): [barat daya→timur laut, tenggara→barat laut]. */
   measuredDiagonals: [number | null, number | null] | null;
   notes: string;
 }
 
-export type OpeningType = 'pintu' | 'jendela' | 'ventilasi' | 'glass_block' | 'bukaan' | 'pintu_lipat' | 'pintu_geser';
+export type OpeningType =
+  | 'pintu'
+  | 'jendela'
+  | 'ventilasi'
+  | 'roster'
+  | 'glass_block'
+  | 'bukaan'
+  | 'pintu_lipat'
+  | 'pintu_geser'
+  | 'pintu_geser_biasa'
+  | 'lekukan'
+  | 'exhaust';
+
+/** Ventilasi atas (bovenlicht) yang menyatu dengan kusen pintu. */
+export interface Transom {
+  /** Tinggi ventilasi (cm), diukur dari ambang atas ke bawah. */
+  height: number;
+  kind: 'jalusi' | 'kaca';
+}
+
+/** Lekukan di muka tembok: ceruk masuk ke tembok atau tonjolan keluar. Muka = swing.side. */
+export interface Recess {
+  /** Kedalaman (cm) dari muka plester. */
+  depth: number;
+  mode: 'masuk' | 'menonjol';
+}
 
 /** Penutup atas ruangan: dak/plafon biasa, terbuka ke langit, atau kanopi bening (polikarbonat/kaca). */
 export type RoofType = 'dak' | 'terbuka' | 'kanopi';
@@ -79,6 +119,10 @@ export interface Opening {
   head: number;
   leaves: number;
   swing: Swing;
+  /** Hanya untuk type 'lekukan'. */
+  recess?: Recess;
+  /** Pintu (pintu, pintu_lipat, pintu_geser): ventilasi atas di dalam kusen yang sama. */
+  transom?: Transom;
   notes: string;
 }
 
@@ -101,6 +145,7 @@ export type FurnitureType =
   | 'bak_mandi'
   | 'shower'
   | 'zona_lantai'
+  | 'tangga'
   | 'kotak';
 
 /**
@@ -130,6 +175,8 @@ export interface Furniture {
 export interface Lot {
   /** Kosong = tanpa batas kavling (mode sandbox). */
   polygon: Pt[];
+  /** Bila diisi: kavling otomatis = garis luar bangunan + margin (cm), diperbarui tiap denah berubah. */
+  follow?: { margin: number } | null;
 }
 
 export interface Settings {
@@ -145,12 +192,32 @@ export interface Meta {
   notes: string;
 }
 
+export type Compass = 'utara' | 'selatan' | 'timur' | 'barat';
+
+/** Jalan di depan kavling (simulasi lingkungan), menurun sepanjang jalan. */
+export interface Road {
+  /** Sisi kavling tempat jalan berada (jalan sejajar sisi kavling yang paling menghadap arah ini). */
+  side: Compass;
+  /** Lebar perkerasan jalan (cm). */
+  width: number;
+  /** Jarak batas kavling ke tepi aspal: bahu/selokan (cm). */
+  gap: number;
+  /** Kemiringan memanjang (derajat), selalu ≥ 0. */
+  slope: number;
+  /** Arah jalan menurun (harus tegak lurus sisi: barat/timur → utara/selatan, dan sebaliknya). */
+  downTo: Compass;
+  /** Tinggi permukaan jalan di depan titik tengah sisi kavling, relatif lantai dalam 0 (cm). */
+  level: number;
+}
+
 export interface Plan {
   schemaVersion: number;
   unit: 'cm';
   meta: Meta;
   settings: Settings;
   lot: Lot;
+  /** Jalan di depan kavling; null = tidak ditampilkan. */
+  road: Road | null;
   nodes: PlanNode[];
   walls: Wall[];
   rooms: Room[];

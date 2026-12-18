@@ -2,6 +2,7 @@
 // Dipasang di dalam <g transform="translate rotate scale(s,-s)">; garis memakai vector-effect non-scaling-stroke.
 import type { Furniture } from '../model/types';
 import { paramValue } from '../model/furniture';
+import { stairLayout, stairSteps } from '../geometry/stairs';
 
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
@@ -170,6 +171,30 @@ export function furnitureSymbol(f: Furniture): string {
       o.push(rect(-w2, -d2, w2, d2, 'fu-soft'), line(-w2, -d2, w2, d2), line(-w2, d2, w2, -d2), ell(0, 0, 3, 3, 'fu-dark'));
       if (P('kaca') > 0) o.push(line(-w2, -d2 + 0.5, Math.min(w2, W * 0.1), -d2 + 0.5, 'fu-glass'));
       break;
+    case 'tangga': {
+      // Denah tangga: garis injakan, bordes, panah garis jalan (naik) dengan titik awal.
+      const L = stairLayout(f);
+      for (const fl of L.flights) o.push(rect(fl.x0, fl.y0, fl.x1, fl.y1));
+      if (L.landing) o.push(rect(L.landing.x0, L.landing.y0, L.landing.x1, L.landing.y1, 'fu-dark'));
+      for (const s of stairSteps(L)) {
+        if (s.flight.axis === 'y') o.push(line(s.x0, s.flight.dir === 1 ? s.y1 : s.y0, s.x1, s.flight.dir === 1 ? s.y1 : s.y0));
+        else o.push(line(s.flight.dir === 1 ? s.x1 : s.x0, s.y0, s.flight.dir === 1 ? s.x1 : s.x0, s.y1));
+      }
+      const pth = L.path.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ');
+      o.push(`<polyline class="fu-walk" points="${pth}"/>`);
+      const [sx, sy] = L.path[0];
+      o.push(ell(sx, sy + 6, 4, 4, 'fu-walk-dot'));
+      const [ax, ay] = L.path[L.path.length - 1];
+      const [bx, by] = L.path[L.path.length - 2];
+      const dx = Math.sign(ax - bx);
+      const dy = Math.sign(ay - by);
+      const hs = 9;
+      o.push(
+        `<polygon class="fu-walk-head" points="${n1(ax)},${n1(ay)} ${n1(ax - dx * hs - dy * hs * 0.6)},${n1(ay - dy * hs - dx * hs * 0.6)} ${n1(ax - dx * hs + dy * hs * 0.6)},${n1(ay - dy * hs + dx * hs * 0.6)}"/>`,
+      );
+      const body = o.join('');
+      return f.mirror ? `<g transform="scale(-1,1)">${body}</g>` : body;
+    }
     case 'zona_lantai': {
       const m = Math.max(0, Math.min(6, Math.round(P('bahan'))));
       o.push(rect(-w2, -d2, w2, d2, `fu-zone fz-${m}`));
