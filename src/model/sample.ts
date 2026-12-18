@@ -1,7 +1,7 @@
 // "Denah lama (perkiraan)": data awal dari dokumen, untuk diganti hasil ukur.
 // Ukuran tabel = sisi dalam ruangan (meter). Tembok 10 cm → garis as = sisi dalam ± 5 cm.
 import type { Plan, Room, RoomType } from './types';
-import { emptyPlan, lotFrontX } from './plan';
+import { defaultRoof, emptyPlan, lotFrontX } from './plan';
 import type { V } from '../geometry/vec';
 import { addWall, createNode, findNodeNear, weld } from '../geometry/walls';
 import { roomCenterPolygon, syncRooms } from '../geometry/rooms';
@@ -87,7 +87,7 @@ export function buildSamplePlan(): Plan {
   for (const seed of ROOMS) {
     const room = plan.rooms.find((r) => pointInPolygon(seed.at, roomCenterPolygon(plan, r)));
     if (!room) continue;
-    const patch: Partial<Room> = { name: seed.name, type: seed.type, notes: seed.notes ?? '', ceilingHeight: 320, floorLevel: 0 };
+    const patch: Partial<Room> = { name: seed.name, type: seed.type, roof: defaultRoof(seed.type), notes: seed.notes ?? '', ceilingHeight: 320, floorLevel: 0 };
     Object.assign(room, patch);
   }
   // Glass block di tembok belakang (timur) Room 7.

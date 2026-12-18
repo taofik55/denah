@@ -1,12 +1,12 @@
 // Panel properti: ringkasan denah, ruangan, tembok, titik, bukaan.
-import type { Furniture, FurnitureType, Opening, OpeningType, Plan, Room, RoomType, Wall } from '../model/types';
+import type { Furniture, FurnitureType, Opening, OpeningType, Plan, RoofType, Room, RoomType, Wall } from '../model/types';
 import type { ProjectKind } from '../model/projects';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, paramValue } from '../model/furniture';
-import { getFurniture, normAngle, updateFurniture } from '../geometry/furniture';
+import { defaultFurnitureName, getFurniture, normAngle, updateFurniture } from '../geometry/furniture';
 import type { Store } from '../model/store';
 import type { Editor2D } from './editor2d';
 import type { WalkPanel } from './walkPanel';
-import { OPENING_TYPES, OPENING_TYPE_LIST, ROOM_TYPES, fmtArea, fmtCm } from '../model/plan';
+import { OPENING_TYPES, OPENING_TYPE_LIST, ROOF_TYPES, ROOM_TYPES, defaultRoof, fmtArea, fmtCm } from '../model/plan';
 import { V, left, lerp, norm, round2, sub } from '../geometry/vec';
 import { perimeter, polygonArea } from '../geometry/polygon';
 import { quadDiagonalsCompass, roomAtPoint, roomEdges, roomInnerPolygon, roomsOfWall, wallHeightInfo } from '../geometry/rooms';
@@ -275,7 +275,11 @@ export class Panel {
       ${field('Jenis', `<select data-f="type">${typeOpts}</select>`)}
       <div class="stat"><span>Luas bersih</span><b>${fmtArea(area)} m²</b></div>
       <div class="stat"><span>Keliling dalam</span><b>${fmtCm(perimeter(inner))} cm</b></div>
-      ${field('Tinggi plafon (cm)', numIn('ceil', r.ceilingHeight))}
+      ${field(r.roof === 'kanopi' ? 'Tinggi kanopi (cm)' : 'Tinggi plafon (cm)', numIn('ceil', r.ceilingHeight))}
+      <div class="field"><span>Atap / penutup atas</span>
+        <div class="seg">${ROOF_TYPES.map((t) => `<button type="button" data-a="roof" data-v="${t.value}" class="${t.value === r.roof ? 'on' : ''}">${t.label}</button>`).join('')}</div>
+      </div>
+      ${r.roof === 'kanopi' ? '<p class="hint">Kanopi bening (polikarbonat/kaca) dipasang setinggi angka di atas. Untuk sebagian ruangan saja: pisahkan dulu dengan alat Tembok → Pemisah (tanpa tembok), lalu atur atap bagian itu.</p>' : ''}
       ${field('Level lantai (cm, relatif lantai dalam)', numIn('floor', r.floorLevel))}
       <label class="check big"><input type="checkbox" data-f="measured" ${r.measured ? 'checked' : ''}/> Sudah diukur</label>
       <h3>Ukuran sisi dalam</h3>
@@ -286,7 +290,12 @@ export class Panel {
       <div class="row"><button type="button" data-a="close">Selesai</button></div>`;
     const set = (patch: Partial<Room>) => this.commit((p) => void Object.assign(p.rooms.find((x) => x.id === r.id)!, patch));
     this.on('name', (v) => set({ name: v.trim() || r.name }));
-    this.on('type', (v) => set({ type: v as RoomType }));
+    this.on('type', (v) => {
+      const t = v as RoomType;
+      // Atap ikut jenis baru bila belum diubah manual.
+      set(r.roof === defaultRoof(r.type) ? { type: t, roof: defaultRoof(t) } : { type: t });
+    });
+    this.click('roof', (v) => set({ roof: v as RoofType }));
     this.on('ceil', (v) => {
       const n = parseNum(v);
       if (n != null && n > 0) set({ ceilingHeight: n });
@@ -434,7 +443,8 @@ export class Panel {
       })
       .join('');
     const typeOpts = OPENING_TYPE_LIST.map((t) => `<option value="${t}" ${t === o.type ? 'selected' : ''}>${OPENING_TYPES[t].label}</option>`).join('');
-    const hasLeaf = o.type === 'pintu' || o.type === 'pintu_lipat' || o.type === 'jendela';
+    const hasLeaf = o.type === 'pintu' || o.type === 'pintu_lipat' || o.type === 'jendela' || o.type === 'pintu_geser';
+    const sliding = o.type === 'pintu_geser';
     const stack = stackedWith(plan, o);
     const wallH = wallHeightInfo(plan, w).height;
     const canVentAbove = o.type !== 'ventilasi' && o.type !== 'glass_block' && o.head < wallH - 1 && !stack.some((x) => x.sill >= o.head - 0.01);
@@ -465,19 +475,19 @@ export class Panel {
       <p class="hint">Ambang diukur dari lantai. Ubah tinggi → ambang atas ikut; ubah ambang bawah → tinggi tetap. Tinggi tembok ${fmtCm(wallH)} cm. Bukaan lain boleh di atas/bawahnya selama tingginya tidak beririsan. Di 3D: seret bukaan terpilih, atau titik birunya untuk ubah lebar/tinggi.</p>
       ${stackHtml}
       ${canVentAbove ? `<div class="row"><button type="button" data-a="ventabove">+ Ventilasi di atasnya</button></div>` : ''}
-      ${hasLeaf ? field('Jumlah daun', numIn('leaves', o.leaves)) : ''}
+      ${hasLeaf ? field(sliding ? 'Jumlah panel kaca (2–4)' : 'Jumlah daun', numIn('leaves', o.leaves)) : ''}
       ${
         hasLeaf && o.type !== 'jendela'
-          ? `<div class="field"><span>Arah buka</span>
+          ? `<div class="field"><span>${sliding ? 'Rel lebih dekat ke' : 'Arah buka'}</span>
               <div class="seg">
-                <button type="button" data-a="side" data-v="left" class="${o.swing.side === 'left' ? 'on' : ''}">ke ${esc(sideName('left'))}</button>
-                <button type="button" data-a="side" data-v="right" class="${o.swing.side === 'right' ? 'on' : ''}">ke ${esc(sideName('right'))}</button>
+                <button type="button" data-a="side" data-v="left" class="${o.swing.side === 'left' ? 'on' : ''}">${sliding ? '' : 'ke '}${esc(sideName('left'))}</button>
+                <button type="button" data-a="side" data-v="right" class="${o.swing.side === 'right' ? 'on' : ''}">${sliding ? '' : 'ke '}${esc(sideName('right'))}</button>
               </div></div>
-             <div class="field"><span>Engsel</span>
+             ${sliding ? '' : `<div class="field"><span>Engsel</span>
               <div class="seg">
                 <button type="button" data-a="hinge" data-v="A" class="${o.swing.hinge === 'A' ? 'on' : ''}">dekat ujung ${cA}</button>
                 <button type="button" data-a="hinge" data-v="B" class="${o.swing.hinge === 'B' ? 'on' : ''}">dekat ujung ${cB}</button>
-              </div></div>`
+              </div></div>`}`
           : ''
       }
       ${field('Catatan', `<textarea data-f="notes" rows="2">${esc(o.notes)}</textarea>`)}
@@ -629,7 +639,7 @@ export class Panel {
         for (const d of nd.params) params[d.key] = d.def;
         Object.assign(q, {
           type: t,
-          name: q.name === def.label ? nd.label : q.name,
+          name: q.name === defaultFurnitureName(q.type, q.params) ? defaultFurnitureName(t, params) : q.name,
           width: nd.w,
           depth: nd.d,
           height: nd.h,

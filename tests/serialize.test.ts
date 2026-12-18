@@ -81,11 +81,41 @@ describe('ekspor → impor', () => {
       openings: [{ id: 'o1', wallId: 'w1', type: 'pintu', offset: 20, width: 80, sill: 0, head: 210, leaves: 1, swing: 'in' }],
     };
     const plan = migrate(old);
-    expect(plan.schemaVersion).toBe(2);
+    expect(plan.schemaVersion).toBe(3);
     expect(plan.furniture).toEqual([]);
     expect(plan.walls.every((w) => w.kind === 'wall')).toBe(true);
     expect(plan.openings[0].swing).toEqual({ side: 'left', hinge: 'A' });
     expect(plan.rooms).toHaveLength(1);
+    expect(plan.rooms[0].roof).toBe('dak');
+  });
+
+  it('migrasi v2 → v3: atap ruangan ikut jenisnya; atap & pintu geser ikut ekspor/impor', () => {
+    const v2 = {
+      schemaVersion: 2,
+      unit: 'cm',
+      nodes: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'b', x: 300, y: 0 },
+        { id: 'c', x: 300, y: 300 },
+        { id: 'd', x: 0, y: 300 },
+      ],
+      walls: [
+        { id: 'w1', nodeA: 'a', nodeB: 'b', thickness: 10, kind: 'wall' },
+        { id: 'w2', nodeA: 'b', nodeB: 'c', thickness: 10, kind: 'wall' },
+        { id: 'w3', nodeA: 'c', nodeB: 'd', thickness: 10, kind: 'wall' },
+        { id: 'w4', nodeA: 'd', nodeB: 'a', thickness: 10, kind: 'wall' },
+      ],
+      rooms: [{ id: 'r1', name: 'Taman', type: 'sumur_cahaya', nodeIds: ['a', 'b', 'c', 'd'] }],
+      openings: [{ id: 'o1', wallId: 'w1', type: 'pintu_geser', offset: 20, width: 180, sill: 0, head: 220, leaves: 2 }],
+      furniture: [],
+    };
+    const plan = migrate(v2);
+    expect(plan.rooms[0].roof).toBe('terbuka');
+    plan.rooms[0].roof = 'kanopi';
+    const back = importJSON(exportJSON(plan));
+    expect(back.rooms[0].roof).toBe('kanopi');
+    expect(back.openings[0].type).toBe('pintu_geser');
+    expect(migrate({ ...v2, openings: [{ ...v2.openings[0], type: 'aneh' }] }).openings[0].type).toBe('pintu');
   });
 
   it('menolak versi skema yang lebih baru', () => {

@@ -685,6 +685,10 @@ export class Editor2D {
     if (lot.length >= 3) out.push(`<polygon class="lot" points="${pts(lot)}"/>`);
 
     // Ruangan
+    out.push(
+      `<defs><pattern id="hatch-kanopi" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+        `<line x1="0" y1="0" x2="0" y2="10" class="hatch-line"/></pattern></defs>`,
+    );
     const map = edgeWallMap(plan);
     const roomInner = new Map(plan.rooms.map((r) => [r.id, roomInnerPolygon(plan, r, map)]));
     for (const r of plan.rooms) {
@@ -692,6 +696,8 @@ export class Editor2D {
       if (inner.length < 3) continue;
       const cls = `room t-${r.type}${r.measured ? ' measured' : ''}${sel?.kind === 'room' && sel.id === r.id ? ' sel' : ''}`;
       out.push(`<polygon class="${cls}" data-kind="room" data-id="${r.id}" points="${pts(inner.map((p) => this.toScreen(p)))}"/>`);
+      // Kanopi bening: arsir miring tipis (tanda atap tembus cahaya).
+      if (r.roof === 'kanopi') out.push(`<polygon class="roof-kanopi" points="${pts(inner.map((p) => this.toScreen(p)))}"/>`);
     }
 
     // Tembok
@@ -737,8 +743,9 @@ export class Editor2D {
       for (const o of ordered) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id, high(o)));
     }
 
-    // Perabot
-    for (const f of plan.furniture) {
+    // Perabot (zona lantai paling bawah)
+    const furnOrder = [...plan.furniture].sort((a, b) => Number(b.type === 'zona_lantai') - Number(a.type === 'zona_lantai'));
+    for (const f of furnOrder) {
       const c = this.toScreen(f);
       const isSel = sel?.kind === 'furniture' && sel.id === f.id;
       out.push(
@@ -769,7 +776,9 @@ export class Editor2D {
       out.push(
         `<g class="rlabel" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">` +
           `<text class="rname" y="-4">${esc(name)}</text>` +
-          `<text class="rarea" y="12">${fmtArea(area)} m²${r.measured ? ' ✓' : ''}</text></g>`,
+          `<text class="rarea" y="12">${fmtArea(area)} m²${r.measured ? ' ✓' : ''}</text>` +
+          (r.roof === 'kanopi' ? `<text class="rroof" y="26">kanopi bening</text>` : r.roof === 'terbuka' && r.type !== 'luar' ? `<text class="rroof" y="26">atap terbuka</text>` : '') +
+          `</g>`,
       );
     }
 
@@ -989,6 +998,22 @@ export class Editor2D {
       case 'bukaan':
         parts.push(`<polygon class="op-open" points="${pts(rect)}"/>`);
         break;
+      case 'pintu_geser': {
+        // Panel kaca di dua rel, saling tumpang sedikit; rel bergeser ke sisi yang dipilih.
+        parts.push(line(at(o.s, -h), at(o.s, h), 'op-jamb'), line(at(o.e, -h), at(o.e, h), 'op-jamb'));
+        const k = Math.max(2, Math.min(4, Math.round(op.leaves)));
+        const ov = Math.min(5, w / k / 4);
+        const pw = (w + (k - 1) * ov) / k;
+        const t1 = Math.max(1, h * 0.35);
+        const mid = sg * h * 0.25;
+        for (let i = 0; i < k; i++) {
+          const u0 = o.s + i * (pw - ov);
+          const v = mid + (i % 2 ? t1 : -t1) * 0.6;
+          const pr = [at(u0, v - 1), at(u0 + pw, v - 1), at(u0 + pw, v + 1), at(u0, v + 1)];
+          parts.push(`<polygon class="op-slide" points="${pts(pr)}"/>`);
+        }
+        break;
+      }
       case 'pintu':
       case 'pintu_lipat': {
         parts.push(line(at(o.s, -h), at(o.s, h), 'op-jamb'), line(at(o.e, -h), at(o.e, h), 'op-jamb'));

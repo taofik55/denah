@@ -170,6 +170,30 @@ export function furnitureSymbol(f: Furniture): string {
       o.push(rect(-w2, -d2, w2, d2, 'fu-soft'), line(-w2, -d2, w2, d2), line(-w2, d2, w2, -d2), ell(0, 0, 3, 3, 'fu-dark'));
       if (P('kaca') > 0) o.push(line(-w2, -d2 + 0.5, Math.min(w2, W * 0.1), -d2 + 0.5, 'fu-glass'));
       break;
+    case 'zona_lantai': {
+      const m = Math.max(0, Math.min(6, Math.round(P('bahan'))));
+      o.push(rect(-w2, -d2, w2, d2, `fu-zone fz-${m}`));
+      // Tekstur sederhana; jumlah tanda dibatasi supaya area besar tetap ringan.
+      const grid = (step: number, fn: (x: number, y: number, i: number, j: number) => void) => {
+        const s = Math.max(step, Math.sqrt((W * D) / 500));
+        const nx = Math.floor(W / s);
+        const ny = Math.floor(D / s);
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) fn(-w2 + (i + 0.5) * s + (W - nx * s) / 2, -d2 + (j + 0.5) * s + (D - ny * s) / 2, i, j);
+      };
+      if (m === 0) grid(14, (x, y, i, j) => {
+        const dx = ((i * 7 + j * 3) % 5) - 2;
+        o.push(line(x + dx - 2, y - 2, x + dx, y + 3, 'fz-mark'), line(x + dx + 2, y - 2, x + dx, y + 3, 'fz-mark'));
+      });
+      else if (m === 1 || m === 2) grid(m === 1 ? 10 : 14, (x, y, i, j) => o.push(ell(x + (((i + j) % 3) - 1) * 2, y, m === 1 ? 2.5 : 1.6, m === 1 ? 2 : 1.6, 'fz-dot')));
+      else if (m === 3) for (let y = -d2 + 14; y < d2 - 1; y += 14) o.push(line(-w2, y, w2, y, 'fz-mark'));
+      else if (m === 4) {
+        for (let x = -w2 + 60; x < w2 - 1; x += 60) o.push(line(x, -d2, x, d2, 'fz-mark'));
+        for (let y = -d2 + 60; y < d2 - 1; y += 60) o.push(line(-w2, y, w2, y, 'fz-mark'));
+      } else if (m === 5) o.push(rect(-w2 + 6, -d2 + 6, w2 - 6, d2 - 6, 'fz-line'));
+      else grid(40, (x, y) => o.push(rect(x - 15, y - 13, x + 15, y + 13, 'fz-line', 6)));
+      const body = o.join('');
+      return f.mirror ? `<g transform="scale(-1,1)">${body}</g>` : body;
+    }
     case 'kotak':
     default:
       o.push(rect(-w2, -d2, w2, d2), line(-w2, -d2, w2, d2), line(-w2, d2, w2, -d2));

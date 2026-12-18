@@ -12,6 +12,21 @@ import {
   updateFurniture,
 } from '../src/geometry/furniture';
 
+describe('zona lantai', () => {
+  it('bahan menentukan material 3D; tipis di lantai', () => {
+    const plan = room();
+    const z = makeFurniture('zona_lantai', { x: 150, y: 50 }, { params: { bahan: 0 } });
+    expect(z.width).toBe(200);
+    expect(z.depth).toBe(100);
+    expect(furnitureParts(z)).toEqual([expect.objectContaining({ mat: 'rumput', min: [-100, -50, 0], max: [100, 50, 2] })]);
+    expect(furnitureParts({ ...z, params: { bahan: 3 } })[0].mat).toBe('deck');
+    // strip 1 m menempel tembok selatan (sisi belakang ke tembok)
+    const sn = snapFurnitureToWalls(plan, z, { x: 150, y: 60 }, 20, true);
+    expect(sn.rotation).toBe(180);
+    expect(sn.p.y).toBeCloseTo(50);
+  });
+});
+
 /** Ruangan dalam 300 × 400 (x 0..300, y 0..400), tembok 10 cm. */
 function room() {
   const plan = sandboxPlan({ name: 'Uji', lot: null });
@@ -175,7 +190,7 @@ describe('perabot di ekspor / impor', () => {
 
   it('migrasi v1 → v2 dan jenis tidak dikenal jadi kotak', () => {
     const v1 = migrate({ schemaVersion: 1, unit: 'cm', nodes: [], walls: [], rooms: [], openings: [] });
-    expect(v1.schemaVersion).toBe(2);
+    expect(v1.schemaVersion).toBe(3);
     expect(v1.furniture).toEqual([]);
     const odd = migrate({ schemaVersion: 2, unit: 'cm', furniture: [{ id: 'x', type: 'piano', width: 150 }] });
     expect(odd.furniture[0].type).toBe('kotak');

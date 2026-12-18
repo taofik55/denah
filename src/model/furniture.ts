@@ -37,7 +37,18 @@ export interface FurnitureDef {
   mirrorLabels?: [string, string];
 }
 
-export const FURNITURE_GROUPS = ['Kamar tidur', 'Ruang tamu & makan', 'Penyimpanan', 'Dapur & cuci', 'Kamar mandi', 'Lainnya'];
+export const FURNITURE_GROUPS = ['Kamar tidur', 'Ruang tamu & makan', 'Penyimpanan', 'Dapur & cuci', 'Kamar mandi', 'Lantai & taman', 'Lainnya'];
+
+/** Bahan zona lantai (nilai parameter 'bahan'). */
+export const FLOOR_ZONE_MATERIALS = [
+  { v: 0, label: 'Rumput sintetis' },
+  { v: 1, label: 'Batu koral/sikat' },
+  { v: 2, label: 'Kerikil' },
+  { v: 3, label: 'Deck kayu' },
+  { v: 4, label: 'Keramik/granit' },
+  { v: 5, label: 'Karpet' },
+  { v: 6, label: 'Batu alam' },
+];
 
 export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
   kasur: {
@@ -284,6 +295,21 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
           { v: 1, label: 'Ada sekat' },
         ],
       },
+    ],
+  },
+  zona_lantai: {
+    label: 'Zona lantai',
+    group: 'Lantai & taman',
+    // Lebar = sepanjang tembok, dalam = lebar strip dari tembok.
+    w: 200,
+    d: 100,
+    h: 2,
+    params: [{ key: 'bahan', label: 'Bahan', def: 0, unit: 'opt', options: FLOOR_ZONE_MATERIALS }],
+    presets: [
+      { label: 'Strip 100 cm', w: 300, d: 100 },
+      { label: 'Strip 50 cm', w: 300, d: 50 },
+      { label: '100×100', w: 100, d: 100 },
+      { label: '200×200', w: 200, d: 200 },
     ],
   },
   kotak: {

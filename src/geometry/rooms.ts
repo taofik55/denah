@@ -194,6 +194,7 @@ function newRoom(plan: Plan, nodeIds: string[], k: number): Room {
     nodeIds,
     floorLevel: 0,
     ceilingHeight: plan.settings.defaultCeilingHeight,
+    roof: 'dak',
     measured: false,
     measuredDiagonals: null,
     notes: '',

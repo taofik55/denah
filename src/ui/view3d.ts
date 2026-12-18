@@ -40,6 +40,12 @@ export const FURN_COLORS: Record<FurnMat, [number, number?]> = {
   kaca: [0xa9d4f0, 0.35],
   air: [0x7fb8d8, 0.6],
   layar: [0x15171a],
+  rumput: [0x5f9e48],
+  koral: [0xbdb6a6],
+  kerikil: [0x9b978f],
+  deck: [0x8b5e3c],
+  karpet: [0x9a6f6a],
+  batuAlam: [0x8c877c],
 };
 
 const FLOOR_COLORS: Record<string, number> = {
@@ -216,6 +222,9 @@ export class View3D {
       frame: std(0x6b4f35),
       leaf: std(0x9a7550),
       glass: std(0xa9d4f0, { transparent: true, opacity: 0.35, roughness: 0.1 }),
+      alu: std(0x9ea4aa, { roughness: 0.4, metalness: 0.3 }),
+      canopy: std(0xdff1fb, { transparent: true, opacity: 0.28, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }),
+      canopyFrame: std(0x6f767c, { roughness: 0.5, metalness: 0.3 }),
       glassblock: std(0xcfe8f5, { transparent: true, opacity: 0.6, roughness: 0.3 }),
       vent: std(0xdedede, { transparent: true, opacity: 0.75 }),
       slab: std(0xbfbcb6, { transparent: true, opacity: 0.85 }),
@@ -318,17 +327,22 @@ export class View3D {
     // Perabot
     for (const f of plan.furniture) this.buildFurniture(f, furnitureBase(plan, f));
 
-    // Dak
-    if (this.showSlab && this.cut === 'full') {
+    // Dak (bila dicentang) dan kanopi bening (selalu, saat tembok penuh).
+    if (this.cut === 'full') {
       for (const r of plan.rooms) {
-        if (r.type === 'luar' || r.type === 'sumur_cahaya') continue;
         const poly = roomCenterPolygon(plan, r);
         if (poly.length < 3) continue;
+        const z = r.floorLevel + r.ceilingHeight;
+        if (r.roof === 'kanopi') {
+          this.buildCanopy(r.id, poly, z);
+          continue;
+        }
+        if (r.roof !== 'dak' || !this.showSlab) continue;
         const g = new THREE.ExtrudeGeometry(this.shapeOf(poly), { depth: plan.settings.slabThickness * M, bevelEnabled: false });
         g.rotateX(-Math.PI / 2);
         const m = new THREE.Mesh(g, this.mats.slab);
         m.userData.baseMat = this.mats.slab;
-        m.position.y = (r.floorLevel + r.ceilingHeight) * M;
+        m.position.y = z * M;
         this.content.add(this.tag(m, { kind: 'room', id: r.id }));
       }
     }
@@ -365,19 +379,48 @@ export class View3D {
       if (top > sill) add3(this.box(L.a, L.dir, o.s, o.e, 0, Math.min(8, t), base + sill, base + top, this.mats.glassblock));
       return;
     }
-    // Kusen: kiri, kanan, atas (+ bawah untuk jendela)
+    // Kusen: kiri, kanan, atas (+ bawah untuk jendela). Pintu geser kaca: kusen aluminium.
+    const fm = op.type === 'pintu_geser' ? this.mats.alu : this.mats.frame;
     if (top > sill) {
-      add3(this.box(L.a, L.dir, o.s, o.s + F, 0, t + 1, base + sill, base + top, this.mats.frame));
-      add3(this.box(L.a, L.dir, o.e - F, o.e, 0, t + 1, base + sill, base + top, this.mats.frame));
+      add3(this.box(L.a, L.dir, o.s, o.s + F, 0, t + 1, base + sill, base + top, fm));
+      add3(this.box(L.a, L.dir, o.e - F, o.e, 0, t + 1, base + sill, base + top, fm));
     }
-    if (head <= cutH) add3(this.box(L.a, L.dir, o.s, o.e, 0, t + 1, base + head - F, base + head, this.mats.frame));
+    if (head <= cutH) add3(this.box(L.a, L.dir, o.s, o.e, 0, t + 1, base + head - F, base + head, fm));
     if (op.type === 'jendela') {
       if (sill + F <= cutH) add3(this.box(L.a, L.dir, o.s, o.e, 0, t + 1, base + sill, base + sill + F, this.mats.frame));
       if (top - F > sill + F) add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, 1, base + sill + F, base + top - F, this.mats.glass));
       return;
     }
-    // Pintu: daun terbuka 90° ke sisi buka.
     const sg = op.swing.side === 'left' ? 1 : -1;
+    if (op.type === 'pintu_geser') {
+      // Rel bawah + panel kaca berbingkai aluminium di dua jalur, tertutup (saling tumpang sedikit).
+      if (sill + 2 <= cutH) add3(this.box(L.a, L.dir, o.s + F, o.e - F, 0, t + 1, base + sill, base + sill + 2, this.mats.alu));
+      const pTop = Math.min(head - F, cutH);
+      const z0 = sill + 2;
+      if (pTop <= z0) return;
+      const k = Math.max(2, Math.min(4, Math.round(op.leaves)));
+      const inner = o.e - o.s - 2 * F;
+      const ov = Math.min(5, inner / k / 4);
+      const pw = (inner + (k - 1) * ov) / k;
+      const S = 4; // bingkai panel
+      const mid = sg * Math.min(t * 0.2, 3);
+      for (let i = 0; i < k; i++) {
+        const u0 = o.s + F + i * (pw - ov);
+        const u1 = u0 + pw;
+        const off = mid + (i % 2 ? 2.2 : -2.2);
+        const bx = (a: number, b: number, za: number, zb: number, d: number, m: THREE.Material) => {
+          const mesh = this.box(L.a, L.dir, a, b, off, d, base + za, base + zb, m);
+          add3(mesh);
+        };
+        bx(u0, u0 + S, z0, pTop, 3, this.mats.alu);
+        bx(u1 - S, u1, z0, pTop, 3, this.mats.alu);
+        bx(u0 + S, u1 - S, z0, z0 + 6, 3, this.mats.alu);
+        if (head - F <= cutH) bx(u0 + S, u1 - S, pTop - S, pTop, 3, this.mats.alu);
+        bx(u0 + S, u1 - S, z0 + 6, pTop - (head - F <= cutH ? S : 0), 1, this.mats.glass);
+      }
+      return;
+    }
+    // Pintu: daun terbuka 90° ke sisi buka.
     const ns = scale(left(L.dir), sg);
     const leafTop = Math.min(head - F, cutH);
     if (leafTop <= sill) return;
@@ -391,6 +434,50 @@ export class View3D {
       const hp = add(add(L.a, scale(L.dir, hg.u)), scale(ns, t / 2));
       const off = dot(left(ns), scale(L.dir, hg.toward)) > 0 ? 2 : -2;
       add3(this.box(hp, ns, 0, op.type === 'pintu_lipat' ? Math.min(25, hg.lw) : hg.lw, off, 3.5, base + sill, base + leafTop, this.mats.leaf));
+    }
+  }
+
+  /** Kanopi bening: lembar tembus cahaya + rangka (gording tiap ±1 m searah sisi pendek). */
+  private buildCanopy(roomId: string, poly: V[], z: number) {
+    const sel: Selection = { kind: 'room', id: roomId };
+    const SHEET = 1;
+    const g = new THREE.ExtrudeGeometry(this.shapeOf(poly), { depth: SHEET * M, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2);
+    const sheet = new THREE.Mesh(g, this.mats.canopy);
+    sheet.userData.baseMat = this.mats.canopy;
+    sheet.position.y = (z + 6) * M;
+    sheet.renderOrder = 2;
+    this.content.add(this.tag(sheet, sel));
+    const xs = poly.map((p) => p.x);
+    const ys = poly.map((p) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    // Gording sejajar sisi panjang, berjarak ±100 cm.
+    const alongX = x1 - x0 >= y1 - y0;
+    const lo = alongX ? y0 : x0;
+    const hi = alongX ? y1 : x1;
+    const n = Math.max(1, Math.round((hi - lo) / 100));
+    for (let i = 0; i <= n; i++) {
+      const c = lo + ((hi - lo) * i) / n;
+      // potong garis dengan poligon → ruas-ruas di dalam
+      const ts: number[] = [];
+      for (let k = 0; k < poly.length; k++) {
+        const a = poly[k];
+        const b = poly[(k + 1) % poly.length];
+        const ca = alongX ? a.y : a.x;
+        const cb = alongX ? b.y : b.x;
+        const cc = Math.min(Math.max(c, lo + 0.5), hi - 0.5);
+        if ((ca - cc) * (cb - cc) > 0 || ca === cb) continue;
+        const t = (cc - ca) / (cb - ca);
+        ts.push(alongX ? a.x + (b.x - a.x) * t : a.y + (b.y - a.y) * t);
+      }
+      ts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < ts.length; k += 2) {
+        const cc = Math.min(Math.max(c, lo + 2), hi - 2);
+        const a = alongX ? { x: ts[k], y: cc } : { x: cc, y: ts[k] };
+        const dir = alongX ? { x: 1, y: 0 } : { x: 0, y: 1 };
+        const bar = this.box(a, dir, 0, ts[k + 1] - ts[k], 0, 4, z, z + 6, this.mats.canopyFrame);
+        this.content.add(this.tag(bar, sel));
+      }
     }
   }
 

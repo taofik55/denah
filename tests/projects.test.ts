@@ -19,7 +19,7 @@ describe('proyek', () => {
     delete old.furniture;
     kv.setItem('denah3d.tanjungsari.plan', JSON.stringify(old));
     const plan = pr.loadPlan(TANJUNGSARI_ID)!;
-    expect(plan.schemaVersion).toBe(2);
+    expect(plan.schemaVersion).toBe(3);
     expect(plan.lot.polygon).toHaveLength(4);
     expect(pr.remove(TANJUNGSARI_ID)).toBe(false);
   });

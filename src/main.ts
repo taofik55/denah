@@ -397,6 +397,8 @@ const actions: Record<string, () => void | Promise<void>> = {
         '• Bukaan (B): pilih jenis, lalu ketuk tembok.',
         '• Ukur keliling (U): ketuk sudut awal, isi panjang + belok berurutan, cek selisih & diagonal, lalu Buat ruangan.',
         '• Perabot (P): pilih jenis, ketuk denah. Seret untuk memindah (menempel ke tembok), R = putar 90°. Ukuran & detail di panel.',
+        '• Zona lantai (Perabot → Lantai & taman): rumput sintetis, koral, deck, dll. Mis. strip 1 m di dapur: dalam 100 cm, nempel tembok.',
+        '• Atap ruangan di panel ruangan: Dak / Terbuka / Kanopi bening. Sebagian ruangan: pisahkan dulu dengan Pemisah.',
         '',
         'PROYEK',
         '• Tombol nama proyek (kiri atas): ganti proyek, buat Sandbox baru (kavling bebas / tanpa kavling), atau salin denah jadi sandbox.',

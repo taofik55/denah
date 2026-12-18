@@ -1,4 +1,4 @@
-# Skema JSON denah (schemaVersion 2)
+# Skema JSON denah (schemaVersion 3)
 
 File ekspor (**Data → Ekspor JSON**) memakai **meter**. Data simpanan otomatis di `localStorage` memakai **cm** dengan struktur yang sama (tanpa field turunan). Impor menerima keduanya; field `unit` menentukan satuannya.
 
@@ -16,7 +16,7 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Ru
 
 ```jsonc
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "unit": "m",                 // "m" (ekspor) atau "cm" (simpanan)
   "coordinateSystem": "…",     // teks penjelasan, diabaikan saat impor
   "meta": { "name": "Rumah Tanjungsari", "created": "ISO-8601", "updated": "ISO-8601", "notes": "" },
@@ -64,7 +64,8 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 | `type` | string | `kamar`, `ruang_bersama`, `dapur_servis`, `km_wc`, `tangga`, `luar`, `sumur_cahaya` |
 | `nodeIds` | string[] | siklus node di garis as, berlawanan jarum jam |
 | `floorLevel` | number | level lantai relatif lantai dalam (0) |
-| `ceilingHeight` | number | tinggi lantai ke plafon/bawah dak |
+| `ceilingHeight` | number | tinggi lantai ke plafon/bawah dak (untuk kanopi: tinggi pasang kanopi) |
+| `roof` | `"dak"` \| `"terbuka"` \| `"kanopi"` | penutup atas: dak/plafon, terbuka ke langit, atau kanopi bening (polikarbonat/kaca, dengan rangka gording ±1 m) |
 | `measured` | boolean | "Sudah diukur" |
 | `measuredDiagonals` | [number\|null, number\|null] \| null | diagonal hasil ukur: [barat daya→timur laut, tenggara→barat laut] |
 | `notes` | string | |
@@ -78,14 +79,14 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 |---|---|---|
 | `id` | string | `o_…` |
 | `wallId` | string | tembok tempat bukaan |
-| `type` | string | `pintu`, `jendela`, `ventilasi`, `glass_block`, `bukaan`, `pintu_lipat` |
+| `type` | string | `pintu`, `jendela`, `ventilasi`, `glass_block`, `bukaan`, `pintu_lipat`, `pintu_geser` (pintu geser kaca, kusen aluminium) |
 | `offsetFrom` | `"A"` \| `"B"` | ujung acuan jarak |
 | `offset` | number | jarak dari **sudut plester** di ujung acuan sampai tepi bukaan terdekat |
 | `width` | number | lebar bukaan |
 | `sill` | number | ambang bawah, dari lantai (dasar tembok) |
 | `head` | number | ambang atas, dari lantai |
-| `leaves` | number | jumlah daun (0 untuk bukaan tanpa daun) |
-| `swing.side` | `"left"` \| `"right"` | sisi tembok tempat daun membuka, relatif arah A→B |
+| `leaves` | number | jumlah daun (0 untuk bukaan tanpa daun); `pintu_geser`: jumlah panel kaca 2–4 |
+| `swing.side` | `"left"` \| `"right"` | sisi tembok tempat daun membuka, relatif arah A→B; `pintu_geser`: sisi tempat rel |
 | `swing.hinge` | `"A"` \| `"B"` | engsel di sisi bukaan yang dekat ujung A atau B |
 | `notes` | string | |
 | `derived` | object | **hanya di ekspor**: `{ startFromA, endFromA }` = posisi bukaan di garis as, diukur dari node A |
@@ -99,7 +100,7 @@ Bingkai lokal perabot: **x lokal = lebar**, **y lokal = dalam** (sisi belakang d
 | Field | Tipe | Arti |
 |---|---|---|
 | `id` | string | `f_…` |
-| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `kotak` |
+| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `zona_lantai`, `kotak` |
 | `name` | string | nama bebas |
 | `x`, `y` | number | titik tengah tapak |
 | `rotation` | number | derajat, berlawanan jarum jam, 0–360 |
@@ -128,6 +129,7 @@ Parameter (`params`). Yang bersatuan panjang ikut dikonversi cm↔m; jumlah & pi
 | `closet_duduk` | `tinggiDuduk` |
 | `bak_mandi` | `tebal` (tebal dinding bak) |
 | `shower` | `kaca` (0/1 sekat kaca) |
+| `zona_lantai` | `bahan`: 0 = rumput sintetis, 1 = batu koral/sikat, 2 = kerikil, 3 = deck kayu, 4 = keramik/granit, 5 = karpet, 6 = batu alam. Lapisan tipis di lantai (tinggi bawaan 2 cm), mis. strip rumput 1 m di dapur |
 
 `derived` (ekspor saja):
 
@@ -153,7 +155,7 @@ Skrip Blender (`tools/blender_import.py`) membangun tembok langsung dari `pieces
 ## Versi & migrasi
 
 - `schemaVersion` dinaikkan setiap ada perubahan format yang tidak kompatibel.
-- Saat impor, data versi lama dimigrasi bertahap (`MIGRATIONS[v]` di `src/model/serialize.ts`). Versi 0 = prototipe tanpa `schemaVersion`, tanpa `kind`, dan `swing` berupa teks. Versi 1 = tanpa `furniture`.
+- Saat impor, data versi lama dimigrasi bertahap (`MIGRATIONS[v]` di `src/model/serialize.ts`). Versi 0 = prototipe tanpa `schemaVersion`, tanpa `kind`, dan `swing` berupa teks. Versi 1 = tanpa `furniture`. Versi 2 = tanpa `rooms[].roof` (diisi `terbuka` untuk `luar`/`sumur_cahaya`, selain itu `dak`).
 - Data yang memakai versi lebih baru dari app ditolak dengan pesan jelas.
 - Field yang tidak dikenal diabaikan; field yang hilang diisi nilai bawaan.
 
@@ -163,5 +165,5 @@ Fitur berikut akan ditambahkan sebagai **field/array baru yang opsional**, sehin
 
 - `materials` dan `room.finish` / `wall.finishLeft|Right` — material & warna.
 - `storeys: []` + `storey` di node/wall/room — lantai 2 (default lantai 1 bila tidak ada).
-- `roof: {}` — atap.
+- `roof: {}` — atap miring/genteng (penutup atas per ruangan sudah ada: `rooms[].roof`).
 - `lot.terrain` — profil jalan yang menanjak.

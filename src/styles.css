@@ -574,6 +574,25 @@ summary {
 .room.t-tangga {
   fill: var(--room-stair);
 }
+.op-slide {
+  fill: var(--glass);
+  stroke: var(--glass-ink);
+  stroke-width: 1.5;
+}
+.roof-kanopi {
+  fill: url(#hatch-kanopi);
+  pointer-events: none;
+}
+.hatch-line {
+  stroke: var(--glass-ink);
+  stroke-width: 1;
+  stroke-opacity: 0.45;
+}
+.rroof {
+  font-size: 10px;
+  fill: var(--glass-ink);
+  text-anchor: middle;
+}
 .room.measured {
   stroke: var(--ok);
   stroke-width: 3;
@@ -998,6 +1017,33 @@ button.icon {
 .fu-front {
   fill: var(--furn-line);
   opacity: 0.55;
+}
+.fu-zone {
+  stroke: var(--furn-line);
+  stroke-width: 1;
+  stroke-dasharray: 5 3;
+  fill-opacity: 0.85;
+}
+.fz-0 { fill: #7fb865; }
+.fz-1 { fill: #d8d1c1; }
+.fz-2 { fill: #bdb8ae; }
+.fz-3 { fill: #b98a5e; }
+.fz-4 { fill: #eceae4; }
+.fz-5 { fill: #c69d97; }
+.fz-6 { fill: #b0a99b; }
+.fz-mark,
+.fz-line {
+  stroke: rgba(0, 0, 0, 0.28);
+  stroke-width: 1;
+  fill: none;
+}
+.fz-dot {
+  fill: rgba(0, 0, 0, 0.22);
+}
+.furn.sel .fu-zone {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: none;
 }
 .furn.sel .fu-body,
 .furn.sel .fu-dark,

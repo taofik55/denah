@@ -35,6 +35,9 @@ COLORS = {
     "glass": (0.65, 0.82, 0.94, 0.35),
     "glassblock": (0.80, 0.90, 0.96, 0.6),
     "vent": (0.85, 0.85, 0.85, 1.0),
+    "alu": (0.62, 0.64, 0.67, 1.0),
+    "canopy": (0.87, 0.95, 0.98, 0.28),
+    "canopy_frame": (0.44, 0.46, 0.49, 1.0),
     "floor_kamar": (0.85, 0.78, 0.65, 1.0),
     "floor_ruang_bersama": (0.89, 0.84, 0.72, 1.0),
     "floor_dapur_servis": (0.81, 0.85, 0.84, 1.0),
@@ -62,6 +65,12 @@ FURN_COLORS = {
     "kaca": (0xA9D4F0, 0.35),
     "air": (0x7FB8D8, 0.6),
     "layar": (0x15171A, 1.0),
+    "rumput": (0x5F9E48, 1.0),
+    "koral": (0xBDB6A6, 1.0),
+    "kerikil": (0x9B978F, 1.0),
+    "deck": (0x8B5E3C, 1.0),
+    "karpet": (0x9A6F6A, 1.0),
+    "batuAlam": (0x8C877C, 1.0),
 }
 for _k, (_h, _a) in FURN_COLORS.items():
     COLORS["furn_" + _k] = (((_h >> 16) & 255) / 255.0, ((_h >> 8) & 255) / 255.0, (_h & 255) / 255.0, _a)
@@ -155,6 +164,36 @@ def _unit(ax, ay, bx, by):
     return (dx / L, dy / L, L) if L > 1e-9 else (1.0, 0.0, 0.0)
 
 
+def canopy_bars(poly, z, spacing=1.0, size=(0.04, 0.06)):
+    """Gording kanopi: batang sejajar sisi panjang bounding box, dipotong poligon."""
+    md = MeshData()
+    xs = [p[0] for p in poly]
+    ys = [p[1] for p in poly]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    along_x = (x1 - x0) >= (y1 - y0)
+    lo, hi = (y0, y1) if along_x else (x0, x1)
+    n = max(1, int(round((hi - lo) / spacing)))
+    half = size[0] / 2.0
+    for i in range(n + 1):
+        c = min(max(lo + (hi - lo) * i / n, lo + 0.02), hi - 0.02)
+        ts = []
+        for k in range(len(poly)):
+            a = poly[k]
+            b = poly[(k + 1) % len(poly)]
+            ca, cb = (a[1], b[1]) if along_x else (a[0], b[0])
+            if (ca - c) * (cb - c) > 0 or ca == cb:
+                continue
+            t = (c - ca) / (cb - ca)
+            ts.append(a[0] + (b[0] - a[0]) * t if along_x else a[1] + (b[1] - a[1]) * t)
+        ts.sort()
+        for k in range(0, len(ts) - 1, 2):
+            if along_x:
+                md.add(*box((ts[k], c), (1.0, 0.0), 0.0, ts[k + 1] - ts[k], -half, half, z, z + size[1]))
+            else:
+                md.add(*box((c, ts[k]), (0.0, 1.0), 0.0, ts[k + 1] - ts[k], -half, half, z, z + size[1]))
+    return md
+
+
 def plan_geometry(data, include_slab=True):
     """
     Ubah data JSON (meter) jadi daftar objek:
@@ -203,12 +242,23 @@ def plan_geometry(data, include_slab=True):
                          "props": {"denah_id": r["id"], "nama": r["name"], "jenis": r.get("type", ""),
                                    "luas_m2": r.get("area", 0.0), "sudah_diukur": bool(r.get("measured"))}})
         center = (r.get("derived") or {}).get("centerPolygon") or []
-        if include_slab and len(center) >= 3 and r.get("type") not in ("luar", "sumur_cahaya"):
-            top = r.get("floorLevel", 0.0) + r.get("ceilingHeight", default_h)
+        roof = r.get("roof") or ("terbuka" if r.get("type") in ("luar", "sumur_cahaya") else "dak")
+        top = r.get("floorLevel", 0.0) + r.get("ceilingHeight", default_h)
+        if include_slab and len(center) >= 3 and roof == "dak":
             md = MeshData()
             md.add(*prism([tuple(p) for p in center], top, top + slab_t))
             objs.append({"name": "Dak_" + r["name"], "collection": "Struktur", "material": "slab", "mesh": md,
                          "props": {"denah_id": r["id"]}})
+        if len(center) >= 3 and roof == "kanopi":
+            # Lembar kanopi bening di atas gording (gording tiap ±1 m searah sisi panjang).
+            sheet = MeshData()
+            sheet.add(*prism([tuple(p) for p in center], top + 0.06, top + 0.07))
+            objs.append({"name": "Kanopi_" + r["name"], "collection": "Struktur", "material": "canopy", "mesh": sheet,
+                         "props": {"denah_id": r["id"], "atap": "kanopi"}})
+            bars = canopy_bars(center, top)
+            if not bars.empty():
+                objs.append({"name": "Rangka_kanopi_" + r["name"], "collection": "Struktur", "material": "canopy_frame",
+                             "mesh": bars, "props": {"denah_id": r["id"]}})
 
     # Bukaan: kusen, kaca, daun pintu
     for o in data.get("openings", []):
@@ -243,6 +293,25 @@ def plan_geometry(data, include_slab=True):
             if t == "jendela":
                 frame.add(*box(a, d, s, e, -half, half, base + sill, base + sill + FRAME))
                 glass.add(*box(a, d, s + FRAME, e - FRAME, -0.005, 0.005, base + sill + FRAME, base + head - FRAME))
+            elif t == "pintu_geser":
+                # Rel bawah + panel kaca berbingkai di dua jalur (tertutup, saling tumpang sedikit).
+                frame.add(*box(a, d, s + FRAME, e - FRAME, -half, half, base + sill, base + sill + 0.02))
+                k = max(2, min(4, int(round(o.get("leaves", 2)))))
+                inner0, inner1 = s + FRAME, e - FRAME
+                ov = min(0.05, (inner1 - inner0) / k / 4)
+                pw = (inner1 - inner0 + (k - 1) * ov) / k
+                sg = 1.0 if (o.get("swing") or {}).get("side", "left") == "left" else -1.0
+                mid = sg * min(w["thickness"] * 0.2, 0.03)
+                z0, z1 = base + sill + 0.02, base + head - FRAME
+                st = 0.04
+                for i in range(k):
+                    u0 = inner0 + i * (pw - ov)
+                    u1 = u0 + pw
+                    off = mid + (0.022 if i % 2 else -0.022)
+                    for (pa, pb, za, zb) in ((u0, u0 + st, z0, z1), (u1 - st, u1, z0, z1),
+                                             (u0 + st, u1 - st, z0, z0 + 0.06), (u0 + st, u1 - st, z1 - st, z1)):
+                        frame.add(*box(a, d, pa, pb, off - 0.015, off + 0.015, za, zb))
+                    glass.add(*box(a, d, u0 + st, u1 - st, off - 0.005, off + 0.005, z0 + 0.06, z1 - st))
             else:
                 # Daun pintu tertutup di tengah tebal tembok (mudah dirotasi di Blender).
                 k = max(1, int(o.get("leaves", 1)))
@@ -252,10 +321,11 @@ def plan_geometry(data, include_slab=True):
                     leaf.add(*box(a, d, inner0 + i * step + 0.002, inner0 + (i + 1) * step - 0.002,
                                   -0.02, 0.02, base + sill, base + head - FRAME))
         mat_glass = {"ventilasi": "vent", "glass_block": "glassblock"}.get(t, "glass")
+        mat_frame = "alu" if t == "pintu_geser" else "frame"
         label = "{}_{}".format(t, o["id"])
         props = {"denah_id": o["id"], "jenis": t, "lebar_m": o["width"], "ambang_bawah_m": o["sill"],
                  "ambang_atas_m": o["head"]}
-        for md, part, mat in ((frame, "Kusen", "frame"), (glass, "Kaca", mat_glass), (leaf, "Daun", "leaf")):
+        for md, part, mat in ((frame, "Kusen", mat_frame), (glass, "Kaca", mat_glass), (leaf, "Daun", "leaf")):
             if not md.empty():
                 objs.append({"name": "{}_{}".format(part, label), "collection": "Pintu_Jendela",
                              "material": mat, "mesh": md, "props": props})

@@ -1,6 +1,6 @@
-import type { Lot, OpeningType, Plan, RoomType } from './types';
+import type { Lot, OpeningType, Plan, RoofType, RoomType } from './types';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const ROOM_TYPES: { value: RoomType; label: string }[] = [
   { value: 'kamar', label: 'Kamar' },
@@ -13,6 +13,16 @@ export const ROOM_TYPES: { value: RoomType; label: string }[] = [
 ];
 
 export const roomTypeLabel = (t: RoomType) => ROOM_TYPES.find((r) => r.value === t)?.label ?? t;
+
+export const ROOF_TYPES: { value: RoofType; label: string }[] = [
+  { value: 'dak', label: 'Dak/plafon' },
+  { value: 'terbuka', label: 'Terbuka' },
+  { value: 'kanopi', label: 'Kanopi bening' },
+];
+
+/** Penutup atas bawaan menurut jenis ruangan. */
+export const defaultRoof = (t: RoomType): RoofType => (t === 'luar' || t === 'sumur_cahaya' ? 'terbuka' : 'dak');
+export const isRoofType = (v: unknown): v is RoofType => v === 'dak' || v === 'terbuka' || v === 'kanopi';
 
 export interface OpeningDefaults {
   label: string;
@@ -29,6 +39,7 @@ export const OPENING_TYPES: Record<OpeningType, OpeningDefaults> = {
   glass_block: { label: 'Glass block', width: 60, sill: 150, head: 210, leaves: 0 },
   bukaan: { label: 'Bukaan tanpa daun', width: 90, sill: 0, head: 210, leaves: 0 },
   pintu_lipat: { label: 'Pintu lipat', width: 160, sill: 0, head: 210, leaves: 4 },
+  pintu_geser: { label: 'Pintu geser kaca', width: 180, sill: 0, head: 220, leaves: 2 },
 };
 
 export const OPENING_TYPE_LIST = Object.keys(OPENING_TYPES) as OpeningType[];

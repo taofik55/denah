@@ -1,12 +1,21 @@
 // Perabot: pembuatan, bingkai lokal, potongan 3D (dipakai tampilan 3D, ekspor, dan Blender), snap ke tembok.
 import type { Furniture, FurnitureType, Plan } from '../model/types';
-import { FURNITURE, clampParam, paramValue } from '../model/furniture';
+import { FLOOR_ZONE_MATERIALS, FURNITURE, clampParam, paramValue } from '../model/furniture';
 import { newId } from '../model/ids';
 import { V, add, dist, dot, left, norm, round2, scale, sub } from './vec';
 import { roomAtPoint } from './rooms';
 import { wallEnds } from './walls';
 
 // ---------------------------------------------------------------- dasar
+
+/** Nama bawaan: label katalog; zona lantai memakai nama bahannya (mis. "Rumput sintetis"). */
+export function defaultFurnitureName(type: FurnitureType, params: Record<string, number>): string {
+  if (type === 'zona_lantai') {
+    const v = paramValue(type, params, 'bahan');
+    return FLOOR_ZONE_MATERIALS.find((m) => m.v === v)?.label ?? FURNITURE[type].label;
+  }
+  return FURNITURE[type].label;
+}
 
 export function makeFurniture(type: FurnitureType, p: V, patch: Partial<Furniture> = {}): Furniture {
   const d = FURNITURE[type];
@@ -15,7 +24,7 @@ export function makeFurniture(type: FurnitureType, p: V, patch: Partial<Furnitur
   return {
     id: newId('f'),
     type,
-    name: d.label,
+    name: defaultFurnitureName(type, { ...params, ...(patch.params ?? {}) }),
     x: round2(p.x),
     y: round2(p.y),
     rotation: 0,
@@ -82,6 +91,8 @@ export function updateFurniture(plan: Plan, id: string, patch: Partial<Furniture
   for (const q of FURNITURE[next.type].params) {
     if (q.key in next.params) next.params[q.key] = clampParam(q, next.params[q.key]);
   }
+  // Nama yang masih bawaan ikut berganti saat jenis/bahan berubah.
+  if (patch.name === undefined && f.name === defaultFurnitureName(f.type, f.params)) next.name = defaultFurnitureName(next.type, next.params);
   next.rotation = normAngle(next.rotation);
   next.x = round2(next.x);
   next.y = round2(next.y);
@@ -107,7 +118,13 @@ export type FurnMat =
   | 'batu'
   | 'kaca'
   | 'air'
-  | 'layar';
+  | 'layar'
+  | 'rumput'
+  | 'koral'
+  | 'kerikil'
+  | 'deck'
+  | 'karpet'
+  | 'batuAlam';
 
 export const FURN_MATS: FurnMat[] = [
   'kain',
@@ -126,7 +143,16 @@ export const FURN_MATS: FurnMat[] = [
   'kaca',
   'air',
   'layar',
+  'rumput',
+  'koral',
+  'kerikil',
+  'deck',
+  'karpet',
+  'batuAlam',
 ];
+
+/** Material 3D per bahan zona lantai (urut sesuai FLOOR_ZONE_MATERIALS). */
+export const FLOOR_ZONE_MATS: FurnMat[] = ['rumput', 'koral', 'kerikil', 'deck', 'keramik', 'karpet', 'batuAlam'];
 
 /**
  * Potongan perabot dalam bingkai lokal (cm): x = lebar (−W/2..W/2), y = dalam (−D/2 depan .. D/2 belakang),
@@ -444,6 +470,9 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
       if (P('kaca') > 0) B(-w2, Math.min(w2, W * 0.1), -d2, -d2 + 1, 4, H, 'kaca');
       break;
     }
+    case 'zona_lantai':
+      B(-w2, w2, -d2, d2, 0, H, FLOOR_ZONE_MATS[P('bahan')] ?? 'rumput');
+      break;
     case 'kotak':
     default:
       B(-w2, w2, -d2, d2, 0, H, 'kayu');

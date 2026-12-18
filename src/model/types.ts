@@ -44,13 +44,18 @@ export interface Room {
   floorLevel: number;
   /** Tinggi lantai ke plafon/bawah dak (cm). */
   ceilingHeight: number;
+  /** Penutup atas. Kanopi dipasang setinggi ceilingHeight. */
+  roof: RoofType;
   measured: boolean;
   /** Diagonal hasil ukur (cm): [barat daya→timur laut, tenggara→barat laut]. */
   measuredDiagonals: [number | null, number | null] | null;
   notes: string;
 }
 
-export type OpeningType = 'pintu' | 'jendela' | 'ventilasi' | 'glass_block' | 'bukaan' | 'pintu_lipat';
+export type OpeningType = 'pintu' | 'jendela' | 'ventilasi' | 'glass_block' | 'bukaan' | 'pintu_lipat' | 'pintu_geser';
+
+/** Penutup atas ruangan: dak/plafon biasa, terbuka ke langit, atau kanopi bening (polikarbonat/kaca). */
+export type RoofType = 'dak' | 'terbuka' | 'kanopi';
 
 export interface Swing {
   /** Sisi tembok tempat daun membuka, relatif terhadap arah nodeA→nodeB. */
@@ -95,6 +100,7 @@ export type FurnitureType =
   | 'closet_jongkok'
   | 'bak_mandi'
   | 'shower'
+  | 'zona_lantai'
   | 'kotak';
 
 /**

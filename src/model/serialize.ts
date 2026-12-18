@@ -1,6 +1,6 @@
 // Ekspor/impor JSON (meter) + migrasi versi skema. Lihat docs/schema.md.
 import type { Furniture, Opening, Plan, Pt, Room, Wall } from './types';
-import { SCHEMA_VERSION, defaultLot, emptyPlan } from './plan';
+import { OPENING_TYPES, SCHEMA_VERSION, defaultLot, defaultRoof, emptyPlan, isRoofType } from './plan';
 import { FURNITURE, clampParam, isFurnitureType } from './furniture';
 import { furnitureBase, furnitureParts, normAngle } from '../geometry/furniture';
 import { round2 } from '../geometry/vec';
@@ -57,6 +57,7 @@ function convertLengths(p: Plan, f: Conv): Plan {
       nodeIds: [...r.nodeIds],
       floorLevel: f(r.floorLevel),
       ceilingHeight: f(r.ceilingHeight),
+      roof: r.roof,
       measured: r.measured,
       measuredDiagonals: r.measuredDiagonals
         ? (r.measuredDiagonals.map((d) => (d == null ? null : f(d))) as [number | null, number | null])
@@ -175,6 +176,12 @@ const MIGRATIONS: Record<number, (d: Raw) => Raw> = {
   }),
   // v1 → v2: perabot.
   1: (d) => ({ ...d, schemaVersion: 2, furniture: Array.isArray(d.furniture) ? d.furniture : [] }),
+  // v2 → v3: penutup atas ruangan (dak / terbuka / kanopi).
+  2: (d) => ({
+    ...d,
+    schemaVersion: 3,
+    rooms: (d.rooms ?? []).map((r: Raw) => ({ roof: defaultRoof(r.type ?? 'kamar'), ...r })),
+  }),
 };
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -213,6 +220,7 @@ function normalize(d: Raw): Plan {
       nodeIds: Array.isArray(r.nodeIds) ? r.nodeIds.filter((x: string) => nodeIds.has(x)) : [],
       floorLevel: num(r.floorLevel, 0),
       ceilingHeight: num(r.ceilingHeight, settings.defaultCeilingHeight),
+      roof: isRoofType(r.roof) ? r.roof : defaultRoof(r.type ?? 'kamar'),
       measured: !!r.measured,
       measuredDiagonals: Array.isArray(r.measuredDiagonals)
         ? [typeof r.measuredDiagonals[0] === 'number' ? r.measuredDiagonals[0] : null, typeof r.measuredDiagonals[1] === 'number' ? r.measuredDiagonals[1] : null]
@@ -224,7 +232,7 @@ function normalize(d: Raw): Plan {
       .map((o: Raw) => ({
         id: str(o.id),
         wallId: o.wallId,
-        type: o.type ?? 'pintu',
+        type: o.type in OPENING_TYPES ? o.type : 'pintu',
         offsetFrom: o.offsetFrom === 'B' ? 'B' : 'A',
         offset: num(o.offset, 0),
         width: num(o.width, 80),

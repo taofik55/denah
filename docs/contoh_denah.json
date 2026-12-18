@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "unit": "m",
   "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Perabot: x,y = titik tengah, rotasi berlawanan jarum jam (derajat), sisi belakang di +y lokal.",
   "meta": {
     "name": "Rumah Tanjungsari",
-    "created": "2026-12-18T03:27:17.411Z",
-    "updated": "2026-12-18T03:27:17.411Z",
+    "created": "2026-12-18T09:33:22.430Z",
+    "updated": "2026-12-18T09:33:22.430Z",
     "notes": "Denah lama (perkiraan) dari catatan awal. Tinggi lantai ke bawah dak ±320 cm, dak ±12 cm. Keramik lantai 40×40 cm (berguna untuk cek ukuran)."
   },
   "settings": {
@@ -35,131 +35,131 @@
   },
   "nodes": [
     {
-      "id": "n_4yko9i01",
+      "id": "n_ev1qqr01",
       "x": 0.0067,
       "y": 0.05
     },
     {
-      "id": "n_p0ih2s02",
+      "id": "n_dlvv5t02",
       "x": 12.84,
       "y": 0.05
     },
     {
-      "id": "n_s6l87304",
+      "id": "n_4169vk04",
       "x": 1.0173,
       "y": 7.63
     },
     {
-      "id": "n_xu30wg05",
+      "id": "n_d5fii905",
       "x": 12.84,
       "y": 7.63
     },
     {
-      "id": "n_6an4ha08",
+      "id": "n_xh6cbx08",
       "x": 0.412,
       "y": 3.09
     },
     {
-      "id": "n_5z6bkw0b",
+      "id": "n_bw35yi0b",
       "x": 1.55,
       "y": 3.09
     },
     {
-      "id": "n_dvw1mi0d",
+      "id": "n_z4z13c0d",
       "x": 4.57,
       "y": 3.09
     },
     {
-      "id": "n_kid4ve0f",
+      "id": "n_1uouwt0f",
       "x": 1.55,
       "y": 0.05
     },
     {
-      "id": "n_ejqls30h",
+      "id": "n_q65vs60h",
       "x": 4.57,
       "y": 0.05
     },
     {
-      "id": "n_zqzbwv0i",
+      "id": "n_kfslet0i",
       "x": 4.57,
       "y": 3.88
     },
     {
-      "id": "n_9dye1h0k",
+      "id": "n_aks1ni0k",
       "x": 4.57,
       "y": 7.63
     },
     {
-      "id": "n_1eillc0m",
+      "id": "n_z7p7s30m",
       "x": 12.84,
       "y": 3.88
     },
     {
-      "id": "n_081gml0o",
+      "id": "n_8ii46x0o",
       "x": 9.74,
       "y": 0.05
     },
     {
-      "id": "n_hm48qp0p",
+      "id": "n_wqko3y0p",
       "x": 9.74,
       "y": 3.88
     },
     {
-      "id": "n_yfohuy0r",
+      "id": "n_jt5ey00r",
       "x": 5.55,
       "y": 3.88
     },
     {
-      "id": "n_tbbbfr0s",
+      "id": "n_l67oqk0s",
       "x": 5.55,
       "y": 7.63
     },
     {
-      "id": "n_6yjhw40u",
+      "id": "n_xfowhd0u",
       "x": 8.12,
       "y": 3.88
     },
     {
-      "id": "n_sjqbit0v",
+      "id": "n_b458gz0v",
       "x": 8.12,
       "y": 7.63
     },
     {
-      "id": "n_cl3dm20x",
+      "id": "n_w958j30x",
       "x": 11.22,
       "y": 3.88
     },
     {
-      "id": "n_a10sqk0y",
+      "id": "n_9i1nmz0y",
       "x": 11.22,
       "y": 7.63
     },
     {
-      "id": "n_0gbxlg10",
+      "id": "n_nf6h9f10",
       "x": 8.12,
       "y": 6.61
     },
     {
-      "id": "n_rtdhk511",
+      "id": "n_p7w14x11",
       "x": 11.22,
       "y": 6.61
     },
     {
-      "id": "n_mzn6rm13",
+      "id": "n_oacq1y13",
       "x": 11.22,
       "y": 5.75
     },
     {
-      "id": "n_7mey4u14",
+      "id": "n_6cbun614",
       "x": 12.84,
       "y": 5.75
     }
   ],
   "walls": [
     {
-      "id": "w_t4vr1x03",
-      "nodeA": "n_4yko9i01",
-      "nodeB": "n_kid4ve0f",
+      "id": "w_5ib8ij03",
+      "nodeA": "n_ev1qqr01",
+      "nodeB": "n_1uouwt0f",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -181,9 +181,9 @@
       }
     },
     {
-      "id": "w_u09rg506",
-      "nodeA": "n_s6l87304",
-      "nodeB": "n_9dye1h0k",
+      "id": "w_j9rouw06",
+      "nodeA": "n_4169vk04",
+      "nodeB": "n_aks1ni0k",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -205,9 +205,9 @@
       }
     },
     {
-      "id": "w_1f8hj307",
-      "nodeA": "n_p0ih2s02",
-      "nodeB": "n_1eillc0m",
+      "id": "w_2qwnj307",
+      "nodeA": "n_dlvv5t02",
+      "nodeB": "n_z7p7s30m",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -219,6 +219,12 @@
         "base": 0,
         "height": 3.2,
         "pieces": [
+          [
+            -0.05,
+            1.61,
+            0,
+            3.2
+          ],
           [
             1.61,
             2.21,
@@ -232,12 +238,6 @@
             3.2
           ],
           [
-            -0.05,
-            1.61,
-            0,
-            3.2
-          ],
-          [
             2.21,
             3.88,
             0,
@@ -247,9 +247,9 @@
       }
     },
     {
-      "id": "w_3sbzj109",
-      "nodeA": "n_4yko9i01",
-      "nodeB": "n_6an4ha08",
+      "id": "w_vmzdb009",
+      "nodeA": "n_ev1qqr01",
+      "nodeB": "n_xh6cbx08",
       "thickness": 0.1,
       "height": 1,
       "kind": "wall",
@@ -271,9 +271,9 @@
       }
     },
     {
-      "id": "w_g5hdtn0a",
-      "nodeA": "n_6an4ha08",
-      "nodeB": "n_s6l87304",
+      "id": "w_q14ak20a",
+      "nodeA": "n_xh6cbx08",
+      "nodeB": "n_4169vk04",
       "thickness": 0,
       "height": null,
       "kind": "separator",
@@ -295,9 +295,9 @@
       }
     },
     {
-      "id": "w_tralg70c",
-      "nodeA": "n_6an4ha08",
-      "nodeB": "n_5z6bkw0b",
+      "id": "w_lbumon0c",
+      "nodeA": "n_xh6cbx08",
+      "nodeB": "n_bw35yi0b",
       "thickness": 0,
       "height": null,
       "kind": "separator",
@@ -319,9 +319,9 @@
       }
     },
     {
-      "id": "w_3ln2mq0e",
-      "nodeA": "n_5z6bkw0b",
-      "nodeB": "n_dvw1mi0d",
+      "id": "w_u8mrtv0e",
+      "nodeA": "n_bw35yi0b",
+      "nodeB": "n_z4z13c0d",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -343,9 +343,9 @@
       }
     },
     {
-      "id": "w_w1w6ri0g",
-      "nodeA": "n_kid4ve0f",
-      "nodeB": "n_5z6bkw0b",
+      "id": "w_aw8ogu0g",
+      "nodeA": "n_1uouwt0f",
+      "nodeB": "n_bw35yi0b",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -367,9 +367,9 @@
       }
     },
     {
-      "id": "w_jhkjir0j",
-      "nodeA": "n_ejqls30h",
-      "nodeB": "n_dvw1mi0d",
+      "id": "w_krjmup0j",
+      "nodeA": "n_q65vs60h",
+      "nodeB": "n_z4z13c0d",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -391,9 +391,9 @@
       }
     },
     {
-      "id": "w_jisb4u0l",
-      "nodeA": "n_zqzbwv0i",
-      "nodeB": "n_9dye1h0k",
+      "id": "w_1i33mf0l",
+      "nodeA": "n_kfslet0i",
+      "nodeB": "n_aks1ni0k",
       "thickness": 0,
       "height": null,
       "kind": "separator",
@@ -415,9 +415,9 @@
       }
     },
     {
-      "id": "w_c8v6sj0n",
-      "nodeA": "n_zqzbwv0i",
-      "nodeB": "n_yfohuy0r",
+      "id": "w_2h9l240n",
+      "nodeA": "n_kfslet0i",
+      "nodeB": "n_jt5ey00r",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -439,9 +439,9 @@
       }
     },
     {
-      "id": "w_dshhr20q",
-      "nodeA": "n_081gml0o",
-      "nodeB": "n_hm48qp0p",
+      "id": "w_x6p2rs0q",
+      "nodeA": "n_8ii46x0o",
+      "nodeB": "n_wqko3y0p",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -463,9 +463,9 @@
       }
     },
     {
-      "id": "w_pnt19o0t",
-      "nodeA": "n_yfohuy0r",
-      "nodeB": "n_tbbbfr0s",
+      "id": "w_gcfof30t",
+      "nodeA": "n_jt5ey00r",
+      "nodeB": "n_l67oqk0s",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -487,9 +487,9 @@
       }
     },
     {
-      "id": "w_0ee58d0w",
-      "nodeA": "n_6yjhw40u",
-      "nodeB": "n_0gbxlg10",
+      "id": "w_x63a3d0w",
+      "nodeA": "n_xfowhd0u",
+      "nodeB": "n_nf6h9f10",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -511,9 +511,9 @@
       }
     },
     {
-      "id": "w_uriiu60z",
-      "nodeA": "n_cl3dm20x",
-      "nodeB": "n_mzn6rm13",
+      "id": "w_65yir50z",
+      "nodeA": "n_w958j30x",
+      "nodeB": "n_oacq1y13",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -535,9 +535,9 @@
       }
     },
     {
-      "id": "w_j094n712",
-      "nodeA": "n_0gbxlg10",
-      "nodeB": "n_rtdhk511",
+      "id": "w_xrpkf112",
+      "nodeA": "n_nf6h9f10",
+      "nodeB": "n_p7w14x11",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -559,9 +559,9 @@
       }
     },
     {
-      "id": "w_yu9zaf15",
-      "nodeA": "n_mzn6rm13",
-      "nodeB": "n_7mey4u14",
+      "id": "w_zp6ga315",
+      "nodeA": "n_oacq1y13",
+      "nodeB": "n_6cbun614",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -583,9 +583,9 @@
       }
     },
     {
-      "id": "w_voczx916",
-      "nodeA": "n_dvw1mi0d",
-      "nodeB": "n_zqzbwv0i",
+      "id": "w_rj67n116",
+      "nodeA": "n_z4z13c0d",
+      "nodeB": "n_kfslet0i",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -607,9 +607,9 @@
       }
     },
     {
-      "id": "w_103edg17",
-      "nodeA": "n_kid4ve0f",
-      "nodeB": "n_ejqls30h",
+      "id": "w_nj39ja17",
+      "nodeA": "n_1uouwt0f",
+      "nodeB": "n_q65vs60h",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -631,9 +631,9 @@
       }
     },
     {
-      "id": "w_e0skkq18",
-      "nodeA": "n_ejqls30h",
-      "nodeB": "n_081gml0o",
+      "id": "w_4acvxb18",
+      "nodeA": "n_q65vs60h",
+      "nodeB": "n_8ii46x0o",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -655,9 +655,9 @@
       }
     },
     {
-      "id": "w_vddzel19",
-      "nodeA": "n_9dye1h0k",
-      "nodeB": "n_tbbbfr0s",
+      "id": "w_o3e1wi19",
+      "nodeA": "n_aks1ni0k",
+      "nodeB": "n_l67oqk0s",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -679,9 +679,9 @@
       }
     },
     {
-      "id": "w_6g9qtv1a",
-      "nodeA": "n_1eillc0m",
-      "nodeB": "n_7mey4u14",
+      "id": "w_za4qul1a",
+      "nodeA": "n_z7p7s30m",
+      "nodeB": "n_6cbun614",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -703,9 +703,9 @@
       }
     },
     {
-      "id": "w_amlllo1b",
-      "nodeA": "n_081gml0o",
-      "nodeB": "n_p0ih2s02",
+      "id": "w_6uphhu1b",
+      "nodeA": "n_8ii46x0o",
+      "nodeB": "n_dlvv5t02",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -727,9 +727,9 @@
       }
     },
     {
-      "id": "w_fhlbus1c",
-      "nodeA": "n_hm48qp0p",
-      "nodeB": "n_cl3dm20x",
+      "id": "w_z898a81c",
+      "nodeA": "n_wqko3y0p",
+      "nodeB": "n_w958j30x",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -751,9 +751,9 @@
       }
     },
     {
-      "id": "w_nkwarb1d",
-      "nodeA": "n_yfohuy0r",
-      "nodeB": "n_6yjhw40u",
+      "id": "w_ias57s1d",
+      "nodeA": "n_jt5ey00r",
+      "nodeB": "n_xfowhd0u",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -775,9 +775,9 @@
       }
     },
     {
-      "id": "w_vi8mdr1e",
-      "nodeA": "n_tbbbfr0s",
-      "nodeB": "n_sjqbit0v",
+      "id": "w_7r27ko1e",
+      "nodeA": "n_l67oqk0s",
+      "nodeB": "n_b458gz0v",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -799,9 +799,9 @@
       }
     },
     {
-      "id": "w_kbghrf1f",
-      "nodeA": "n_6yjhw40u",
-      "nodeB": "n_hm48qp0p",
+      "id": "w_1io09a1f",
+      "nodeA": "n_xfowhd0u",
+      "nodeB": "n_wqko3y0p",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -823,9 +823,9 @@
       }
     },
     {
-      "id": "w_2xexke1g",
-      "nodeA": "n_sjqbit0v",
-      "nodeB": "n_a10sqk0y",
+      "id": "w_1nig161g",
+      "nodeA": "n_b458gz0v",
+      "nodeB": "n_9i1nmz0y",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -847,9 +847,9 @@
       }
     },
     {
-      "id": "w_8tnggr1h",
-      "nodeA": "n_cl3dm20x",
-      "nodeB": "n_1eillc0m",
+      "id": "w_ufreob1h",
+      "nodeA": "n_w958j30x",
+      "nodeB": "n_z7p7s30m",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -871,9 +871,9 @@
       }
     },
     {
-      "id": "w_u2h6ac1i",
-      "nodeA": "n_a10sqk0y",
-      "nodeB": "n_xu30wg05",
+      "id": "w_uyqh931i",
+      "nodeA": "n_9i1nmz0y",
+      "nodeB": "n_d5fii905",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -895,9 +895,9 @@
       }
     },
     {
-      "id": "w_n9kehd1j",
-      "nodeA": "n_0gbxlg10",
-      "nodeB": "n_sjqbit0v",
+      "id": "w_2skgri1j",
+      "nodeA": "n_nf6h9f10",
+      "nodeB": "n_b458gz0v",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -919,9 +919,9 @@
       }
     },
     {
-      "id": "w_mifvx51k",
-      "nodeA": "n_rtdhk511",
-      "nodeB": "n_a10sqk0y",
+      "id": "w_vkk4ix1k",
+      "nodeA": "n_p7w14x11",
+      "nodeB": "n_9i1nmz0y",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -943,9 +943,9 @@
       }
     },
     {
-      "id": "w_me71k51l",
-      "nodeA": "n_mzn6rm13",
-      "nodeB": "n_rtdhk511",
+      "id": "w_9vl6bc1l",
+      "nodeA": "n_oacq1y13",
+      "nodeB": "n_p7w14x11",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -967,9 +967,9 @@
       }
     },
     {
-      "id": "w_c4hci01m",
-      "nodeA": "n_7mey4u14",
-      "nodeB": "n_xu30wg05",
+      "id": "w_tkt9cw1m",
+      "nodeA": "n_6cbun614",
+      "nodeB": "n_d5fii905",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -993,17 +993,18 @@
   ],
   "rooms": [
     {
-      "id": "r_2nqppy1n",
+      "id": "r_h6l6zt1n",
       "name": "Teras depan",
       "type": "luar",
       "nodeIds": [
-        "n_4yko9i01",
-        "n_kid4ve0f",
-        "n_5z6bkw0b",
-        "n_6an4ha08"
+        "n_ev1qqr01",
+        "n_1uouwt0f",
+        "n_bw35yi0b",
+        "n_xh6cbx08"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "terbuka",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "Ada roster putih di atas benteng batu kali, tanpa pintu pagar.",
@@ -1048,17 +1049,18 @@
       }
     },
     {
-      "id": "r_p11wvw1o",
+      "id": "r_3sseos1o",
       "name": "Room 2 (kamar depan)",
       "type": "kamar",
       "nodeIds": [
-        "n_kid4ve0f",
-        "n_ejqls30h",
-        "n_dvw1mi0d",
-        "n_5z6bkw0b"
+        "n_1uouwt0f",
+        "n_q65vs60h",
+        "n_z4z13c0d",
+        "n_bw35yi0b"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "Sudah diukur meteran: 285 (U/S) × 270 (B/T) — belum dimasukkan, posisi di sini masih perkiraan. Ada penopang permanen di tembok selatan, tebal ±10 cm di atas dan ±12 cm di bawah.",
@@ -1103,19 +1105,20 @@
       }
     },
     {
-      "id": "r_z5q2m41p",
+      "id": "r_lgwd5v1p",
       "name": "Carport",
       "type": "luar",
       "nodeIds": [
-        "n_s6l87304",
-        "n_6an4ha08",
-        "n_5z6bkw0b",
-        "n_dvw1mi0d",
-        "n_zqzbwv0i",
-        "n_9dye1h0k"
+        "n_4169vk04",
+        "n_xh6cbx08",
+        "n_bw35yi0b",
+        "n_z4z13c0d",
+        "n_kfslet0i",
+        "n_aks1ni0k"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "terbuka",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "",
@@ -1176,17 +1179,18 @@
       }
     },
     {
-      "id": "r_t9wd1a1q",
+      "id": "r_etfc3v1q",
       "name": "Patio (samping carport)",
       "type": "luar",
       "nodeIds": [
-        "n_9dye1h0k",
-        "n_zqzbwv0i",
-        "n_yfohuy0r",
-        "n_tbbbfr0s"
+        "n_aks1ni0k",
+        "n_kfslet0i",
+        "n_jt5ey00r",
+        "n_l67oqk0s"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "terbuka",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "",
@@ -1231,18 +1235,19 @@
       }
     },
     {
-      "id": "r_xqyh3c1r",
+      "id": "r_c84thi1r",
       "name": "Room 7 (kamar utama)",
       "type": "kamar",
       "nodeIds": [
-        "n_p0ih2s02",
-        "n_1eillc0m",
-        "n_cl3dm20x",
-        "n_hm48qp0p",
-        "n_081gml0o"
+        "n_dlvv5t02",
+        "n_z7p7s30m",
+        "n_w958j30x",
+        "n_wqko3y0p",
+        "n_8ii46x0o"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "Glass block di tembok belakang.",
@@ -1295,17 +1300,18 @@
       }
     },
     {
-      "id": "r_itm78j1s",
+      "id": "r_h3x9kg1s",
       "name": "KM/WC selatan",
       "type": "km_wc",
       "nodeIds": [
-        "n_1eillc0m",
-        "n_7mey4u14",
-        "n_mzn6rm13",
-        "n_cl3dm20x"
+        "n_z7p7s30m",
+        "n_6cbun614",
+        "n_oacq1y13",
+        "n_w958j30x"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "",
@@ -1350,20 +1356,21 @@
       }
     },
     {
-      "id": "r_zjhns91t",
+      "id": "r_wop3601t",
       "name": "Ruang tengah",
       "type": "ruang_bersama",
       "nodeIds": [
-        "n_dvw1mi0d",
-        "n_ejqls30h",
-        "n_081gml0o",
-        "n_hm48qp0p",
-        "n_6yjhw40u",
-        "n_yfohuy0r",
-        "n_zqzbwv0i"
+        "n_z4z13c0d",
+        "n_q65vs60h",
+        "n_8ii46x0o",
+        "n_wqko3y0p",
+        "n_xfowhd0u",
+        "n_jt5ey00r",
+        "n_kfslet0i"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "Tangga lurus di sepanjang tembok selatan, 18 anak tangga, injakan ±28 cm.",
@@ -1432,18 +1439,19 @@
       }
     },
     {
-      "id": "r_l6a18c1u",
+      "id": "r_gd9ujc1u",
       "name": "Room 4",
       "type": "kamar",
       "nodeIds": [
-        "n_yfohuy0r",
-        "n_6yjhw40u",
-        "n_0gbxlg10",
-        "n_sjqbit0v",
-        "n_tbbbfr0s"
+        "n_jt5ey00r",
+        "n_xfowhd0u",
+        "n_nf6h9f10",
+        "n_b458gz0v",
+        "n_l67oqk0s"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "",
@@ -1496,19 +1504,20 @@
       }
     },
     {
-      "id": "r_6yovih1v",
+      "id": "r_xppjlq1v",
       "name": "Dapur",
       "type": "dapur_servis",
       "nodeIds": [
-        "n_hm48qp0p",
-        "n_cl3dm20x",
-        "n_mzn6rm13",
-        "n_rtdhk511",
-        "n_0gbxlg10",
-        "n_6yjhw40u"
+        "n_wqko3y0p",
+        "n_w958j30x",
+        "n_oacq1y13",
+        "n_p7w14x11",
+        "n_nf6h9f10",
+        "n_xfowhd0u"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "",
@@ -1569,17 +1578,18 @@
       }
     },
     {
-      "id": "r_pvwges1w",
+      "id": "r_6owkof1w",
       "name": "Room 9 (sumur cahaya, jemuran)",
       "type": "sumur_cahaya",
       "nodeIds": [
-        "n_0gbxlg10",
-        "n_rtdhk511",
-        "n_a10sqk0y",
-        "n_sjqbit0v"
+        "n_nf6h9f10",
+        "n_p7w14x11",
+        "n_9i1nmz0y",
+        "n_b458gz0v"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "terbuka",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "Terbuka ke atas, kanopi bening.",
@@ -1624,18 +1634,19 @@
       }
     },
     {
-      "id": "r_ex31nd1x",
+      "id": "r_9qffc21x",
       "name": "KM/WC utara",
       "type": "km_wc",
       "nodeIds": [
-        "n_mzn6rm13",
-        "n_7mey4u14",
-        "n_xu30wg05",
-        "n_a10sqk0y",
-        "n_rtdhk511"
+        "n_oacq1y13",
+        "n_6cbun614",
+        "n_d5fii905",
+        "n_9i1nmz0y",
+        "n_p7w14x11"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
+      "roof": "dak",
       "measured": false,
       "measuredDiagonals": null,
       "notes": "Toren di atasnya.",
@@ -1690,8 +1701,8 @@
   ],
   "openings": [
     {
-      "id": "o_ik5fbh1y",
-      "wallId": "w_1f8hj307",
+      "id": "o_3dfc6u1y",
+      "wallId": "w_2qwnj307",
       "type": "glass_block",
       "offsetFrom": "A",
       "offset": 1.56,
