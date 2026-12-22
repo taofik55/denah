@@ -129,6 +129,35 @@ class TestBlenderImport(unittest.TestCase):
         self.assertEqual(len(self.bpy.data.objects.values()), n1)
         self.assertEqual(s1["Lantai"], 11)
 
+    def test_void_tangga(self):
+        sq = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        hole = [(1, 1), (2, 1), (2, 3), (1, 3)]
+        pts, faces = self.bi.prism_holes(sq, [hole], 0.0, 0.12)
+        # Tutup atas/bawah (ngon keyhole) + 4 sisi luar + 4 sisi lubang; celah tidak jadi sisi.
+        self.assertEqual(len(faces), 2 + 4 + 4)
+        self.assertEqual(len(faces[0]), 4 + 4 + 2)
+        # Tanpa lubang = prisma biasa.
+        self.assertEqual(self.bi.prism_holes(sq, [], 0.0, 0.12), self.bi.prism(sq, 0.0, 0.12))
+        # Dari data ekspor: dak memakai slabHoles.
+        data = {"unit": "m", "settings": {}, "nodes": [], "walls": [], "openings": [], "furniture": [],
+                "rooms": [{"id": "r1", "name": "A", "type": "kamar", "floorLevel": 0, "ceilingHeight": 3,
+                           "polygon": sq, "derived": {"centerPolygon": sq, "slabHoles": [hole]}}]}
+        dak = [o for o in self.bi.plan_geometry(data) if o["name"].startswith("Dak_")][0]
+        self.assertEqual(len(dak["mesh"].faces), 10)
+
+    def test_prisma_perabot(self):
+        pts = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        verts, faces = self.bi.local_prism(pts, 0.0, 0.05)
+        self.assertEqual(len(verts), 8)
+        self.assertEqual(len(faces), 2 + 4)
+        data = {"unit": "m", "settings": {}, "nodes": [], "walls": [], "openings": [], "rooms": [],
+                "furniture": [{"id": "f1", "type": "tangga", "name": "Tangga", "x": 0, "y": 0, "rotation": 0,
+                               "derived": {"base": 0, "parts": [
+                                   {"shape": "prism", "axis": "z", "min": [0, 0, 0], "max": [1, 1, 0.05], "material": "kayu", "pts": pts},
+                                   {"shape": "box", "axis": "z", "min": [0, 0, 0], "max": [1, 1, 1], "material": "kayu"}]}}]}
+        obj = [o for o in self.bi.plan_geometry(data) if o["name"].startswith("Perabot_")][0]
+        self.assertEqual(len(obj["mesh"].faces), 12)
+
     def test_lubang_jendela(self):
         with open(os.path.join(ROOT, "docs", "contoh_room2.json"), encoding="utf-8") as f:
             data = json.load(f)

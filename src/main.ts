@@ -15,9 +15,14 @@ import { WalkPanel } from './ui/walkPanel';
 import { Panel, deleteSelection } from './ui/panel';
 import { esc, promptText, toast } from './ui/dialogs';
 import { MCP_KEY, McpBridge } from './mcp/bridge';
-import { activeStorey, addStorey, switchStorey } from './model/storeys';
+import { activeIndex, activeStorey, addStorey, copyWallsFromBelow, switchStorey } from './model/storeys';
+import { icon } from './ui/icons';
+import { EmptyState, addQuickRoom, openHelp, promptQuickRoom, promptStoreyAdd } from './ui/guide';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+// Ikon untuk semua tombol bertanda data-icon (toolbar, rel alat, menu).
+document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon!)));
 
 // ---------------------------------------------------------------- proyek
 
@@ -49,6 +54,26 @@ view3d.onDragged = (msg) => toast(msg, 'ok');
 view3d.onBeforeDragCommit = (p) => editor.refitFurniture(p);
 view3d.isPasting = () => editor.tool === 'paste';
 view3d.onPaste = (wallId, p) => editor.pasteAt(wallId, p);
+
+// Kontrol zoom 2D di kanan bawah (tombol paskan bawaan editor ikut dipindah ke sini).
+{
+  const v2 = $('#view2d');
+  const zoom = document.createElement('div');
+  zoom.className = 'zoom2d';
+  zoom.innerHTML = `<button type="button" data-z="in" title="Perbesar" aria-label="Perbesar">${icon('plus')}</button>
+    <button type="button" data-z="out" title="Perkecil" aria-label="Perkecil">${icon('minus')}</button>`;
+  const fitBtn = v2.querySelector<HTMLButtonElement>('.fit2d')!;
+  fitBtn.innerHTML = icon('fit');
+  fitBtn.title = 'Paskan denah ke layar (F)';
+  zoom.appendChild(fitBtn);
+  v2.appendChild(zoom);
+  zoom.querySelectorAll<HTMLButtonElement>('[data-z]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const svg = v2.querySelector('svg.plan2d')!;
+      editor.zoomAt(svg.clientWidth / 2, svg.clientHeight / 2, b.dataset.z === 'in' ? 1.25 : 0.8);
+    }),
+  );
+}
 
 function syncProjectUI() {
   const info = projects.get(projectId);
@@ -143,6 +168,7 @@ function setTool(t: Tool) {
   renderToolOpts();
   panel.render();
   syncToolbar();
+  syncEmptyState();
 }
 
 document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool as Tool)));
@@ -152,7 +178,7 @@ function renderToolOpts() {
   shownTool = editor.tool;
   switch (editor.tool) {
     case 'select':
-      el.innerHTML = `<span class="hint">Ketuk tembok, ruangan, bukaan, perabot, atau titik untuk memilih. Seret titik/perabot untuk menggeser (titik ada magnet lurus). Tembok terpilih: seret badannya untuk menggeser, Shift = lurus saja (tembok di kedua ujung memanjang/memendek). Ketuk angka ukuran untuk mengetik panjang baru. Seret area kosong untuk menggeser denah.</span>
+      el.innerHTML = `<span class="hint"><b>Ketuk</b> benda untuk memilih & melihat detailnya · <b>seret</b> untuk memindah (Shift = lurus) · <b>ketuk angka</b> ukuran untuk mengubah panjang · seret area kosong untuk menggeser denah.</span>
         <label class="chk"><input type="checkbox" data-o="fsnap" ${editor.furnitureSnap ? 'checked' : ''}/> Perabot nempel tembok</label>`;
       el.querySelector<HTMLInputElement>('[data-o="fsnap"]')!.addEventListener('change', (e) => (editor.furnitureSnap = (e.target as HTMLInputElement).checked));
       break;
@@ -181,7 +207,7 @@ function renderToolOpts() {
           <button type="button" data-arrow="270" aria-label="ke selatan">↓</button>
           <button type="button" data-arrow="180" aria-label="ke barat">←</button>
         </div>
-        <button type="button" data-o="finish">Selesai</button>
+        <button type="button" class="primary finish-btn" data-o="finish" title="Selesai menggambar & kembali ke Pilih (Esc / klik kanan)">${icon('check', 16)}Selesai</button>
         <span class="hint" data-o="hint"></span>`;
       el.querySelectorAll<HTMLButtonElement>('[data-angle]').forEach((b) =>
         b.addEventListener('click', () => {
@@ -216,7 +242,7 @@ function renderToolOpts() {
           }),
         );
       }
-      el.querySelector('[data-o="finish"]')!.addEventListener('click', () => editor.finishDraw());
+      el.querySelector('[data-o="finish"]')!.addEventListener('click', () => editor.doneDrawing());
       updateToolOpts();
       break;
     case 'opening':
@@ -228,7 +254,7 @@ function renderToolOpts() {
         <label class="mini">Jenis <select data-o="optype">${OPENING_TYPE_LIST.map((t) => `<option value="${t}" ${t === editor.openingType ? 'selected' : ''}>${OPENING_TYPES[t].label}</option>`).join('')}</select></label>
         <label class="mini">Lebar <input type="number" inputmode="decimal" step="any" data-o="opw" value="${w}" /></label>
         <label class="mini">Tinggi <input type="number" inputmode="decimal" step="any" data-o="oph" value="${h}" /></label>
-        <span class="hint">cm. Ketuk tembok untuk memasang. Jarak & ambang diatur di panel; di 3D bukaan terpilih bisa diseret dan diubah ukurannya lewat titik biru.</span>`;
+        <span class="hint">cm · <b>Ketuk tembok</b> untuk memasang. Posisi & ambang diatur di panel.</span>`;
       }
       el.querySelector<HTMLSelectElement>('[data-o="optype"]')!.addEventListener('change', (e) => {
         editor.openingType = (e.target as HTMLSelectElement).value as OpeningType;
@@ -253,7 +279,7 @@ function renderToolOpts() {
       break;
     }
     case 'walk':
-      el.innerHTML = `<span class="hint">Ketuk denah untuk titik awal (sudut dalam ruangan), lalu isi panjang & belok di panel.</span>`;
+      el.innerHTML = `<span class="hint"><b>Ketuk sudut dalam ruangan</b> sebagai titik awal, lalu isi panjang tiap sisi & arah belok di panel.</span>`;
       break;
     case 'furniture': {
       const opts = FURNITURE_GROUPS.map((g) => {
@@ -265,7 +291,7 @@ function renderToolOpts() {
       el.innerHTML = `
         <label class="mini">Jenis <select data-o="ftype">${opts}</select></label>
         <label class="chk"><input type="checkbox" data-o="fsnap" ${editor.furnitureSnap ? 'checked' : ''}/> Nempel tembok</label>
-        <span class="hint">Ketuk denah untuk memasang. Ukuran, rotasi, dan detail diatur di panel.</span>`;
+        <span class="hint"><b>Ketuk denah</b> untuk memasang · R = putar · ukuran & warna di panel.</span>`;
       el.querySelector<HTMLSelectElement>('[data-o="ftype"]')!.addEventListener('change', (e) => (editor.furnitureType = (e.target as HTMLSelectElement).value as FurnitureType));
       el.querySelector<HTMLInputElement>('[data-o="fsnap"]')!.addEventListener('change', (e) => (editor.furnitureSnap = (e.target as HTMLInputElement).checked));
       break;
@@ -276,11 +302,13 @@ function renderToolOpts() {
 function updateToolOpts() {
   const hint = document.querySelector<HTMLElement>('#toolopts [data-o="hint"]');
   if (!hint) return;
-  if (!editor.draw) hint.textContent = 'Ketuk titik awal. Lalu ketuk titik berikutnya, atau ketik panjang + Enter / tombol arah.';
-  else hint.textContent = `${editor.draw.count} tembok. Ketuk dua kali / Enter kosong / Selesai untuk berhenti, Esc batal.`;
+  if (!editor.draw) hint.textContent = 'Ketuk titik awal di denah · Selesai / Esc = kembali ke Pilih.';
+  else
+    hint.textContent = `${editor.draw.count} tembok · ketuk titik berikutnya atau ketik panjang + Enter · ketuk dua kali = putus & mulai tembok baru · Selesai / Esc / klik kanan = selesai.`;
 }
 
 let shownTool: Tool | null = null;
+editor.onExitTool = () => setTool('select');
 editor.onStateChange = () => {
   if (shownTool !== editor.tool) {
     renderToolOpts();
@@ -288,6 +316,7 @@ editor.onStateChange = () => {
   }
   updateToolOpts();
   syncToolbar();
+  syncEmptyState();
 };
 
 // ---------------------------------------------------------------- lantai
@@ -300,8 +329,9 @@ function renderStoreyTabs() {
       .map((s) => `<button type="button" role="tab" data-storey="${s.id}" class="${s.id === plan.activeStorey ? 'on' : ''}" title="${esc(s.name)} · +${Math.round(s.elevation)} cm">${esc(s.name)}</button>`)
       .join('') + '<button type="button" data-storey-add title="Tambah lantai di atas">+</button>';
   if (el.innerHTML !== html) el.innerHTML = html;
+  el.classList.toggle('single', plan.storeys.length < 2);
 }
-$('#storeyTabs').addEventListener('click', (e) => {
+$('#storeyTabs').addEventListener('click', async (e) => {
   const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
   if (!t) return;
   if (t.dataset.storey) {
@@ -313,9 +343,11 @@ $('#storeyTabs').addEventListener('click', (e) => {
     return;
   }
   if (t.dataset.storeyAdd !== undefined) {
-    const copy = confirm('Salin denah tembok lantai teratas ke lantai baru?\n\nOK = salin tembok (lalu ubah seperlunya), Batal = lantai kosong.');
+    const pick = await promptStoreyAdd(store.plan.storeys[store.plan.storeys.length - 1].name);
+    if (!pick) return;
+    if (editor.tool === 'wall') editor.finishDraw();
     store.select(null);
-    store.commit((p) => switchStorey(p, addStorey(p, { copyWalls: copy })));
+    store.commit((p) => switchStorey(p, addStorey(p, { copyWalls: pick === 'copy' })));
     toast(`${activeStorey(store.plan).name} dibuat di +${Math.round(activeStorey(store.plan).elevation)} cm. Atur ketinggiannya di panel Denah → Lantai.`, 'ok', 5000);
   }
 });
@@ -329,7 +361,34 @@ function syncToolbar() {
   const done = store.plan.rooms.filter((r) => r.measured).length;
   $('#progress').textContent = total ? `${done}/${total} diukur` : '';
 }
-store.subscribe(() => syncToolbar());
+store.subscribe(() => {
+  syncToolbar();
+  syncEmptyState();
+});
+
+// ---------------------------------------------------------------- kartu sambutan (denah kosong)
+
+const emptyState = new EmptyState($('#view2d'), {
+  quickRoom: () => void actions['quick-room'](),
+  drawWalls: () => setTool('wall'),
+  measure: () => setTool('walk'),
+  sample: () => actions['load-sample'](),
+  copyBelow: () => {
+    store.commit((p) => void copyWallsFromBelow(p));
+    editor.fit();
+    toast('Tembok lantai bawah disalin. Ubah atau hapus seperlunya.', 'ok');
+  },
+  help: () => openHelp(),
+});
+function syncEmptyState() {
+  const p = store.plan;
+  const empty = !p.nodes.length && !p.furniture.length;
+  emptyState.update(empty && editor.tool === 'select', {
+    storeyName: activeStorey(p).name,
+    upper: activeIndex(p) > 0,
+    hasSample: projectKind() === 'tanjungsari' && activeIndex(p) === 0,
+  });
+}
 
 // ---------------------------------------------------------------- menu data
 
@@ -337,6 +396,7 @@ const menu = $('#menu');
 $('[data-action="menu"]').addEventListener('click', (e) => {
   e.stopPropagation();
   menu.hidden = !menu.hidden;
+  if (!menu.hidden) menu.style.top = `${Math.round((e.currentTarget as HTMLElement).getBoundingClientRect().bottom + 6)}px`;
 });
 document.addEventListener('click', (e) => {
   if (!menu.hidden && !(e.target as Element).closest('.menu-wrap')) menu.hidden = true;
@@ -435,6 +495,25 @@ const actions: Record<string, () => void | Promise<void>> = {
     }),
   undo: () => store.undo(),
   redo: () => store.redo(),
+  'quick-room': async () => {
+    if (editor.tool === 'wall') editor.finishDraw();
+    const spec = await promptQuickRoom(store.plan);
+    if (!spec) return;
+    let id = '';
+    const err = store.commit((p) => {
+      const r = addQuickRoom(p, spec);
+      if (typeof r === 'string') return r;
+      id = r.id;
+    });
+    if (err) {
+      toast(err, 'error', 5000);
+      return;
+    }
+    if (editor.tool !== 'select') setTool('select');
+    if (id) store.select({ kind: 'room', id });
+    editor.fit();
+    toast(`${spec.name} ${spec.width}×${spec.depth} cm dibuat. Pasang pintu & jendela lewat alat Pintu & jendela.`, 'ok', 5000);
+  },
   'export-file': () => {
     const blob = new Blob([exportJSON(store.plan)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -478,46 +557,7 @@ const actions: Record<string, () => void | Promise<void>> = {
     store.replace(fresh);
     editor.fit();
   },
-  help: async () => {
-    await promptText({
-      title: 'Petunjuk singkat',
-      readonly: true,
-      value: [
-        'ALAT',
-        '• Pilih (V): ketuk untuk memilih, seret titik untuk menggeser, ketuk angka ukuran untuk mengubah panjang.',
-        '• Seret titik / bulatan ujung tembok: bebas x dan y, tapi magnet menahan di garis tembok & sumbu x/y (tarik jauh dari garis untuk lepas, Shift = kunci). Saat tertahan, nempel ke tembok lain/sejajar sudut lain.',
-        '• Tembok terpilih: seret badannya untuk menggeser. Shift = hanya tegak lurus tembok (mis. tembok barat hanya maju-mundur sumbu x), tembok di kedua ujung ikut memanjang/memendek.',
-        '• Tembok (T): ketuk titik ke titik. Ketik panjang (cm) + Enter, atau isi Panjang lalu tombol arah. Ketuk dua kali / Selesai untuk berhenti.',
-        '• Bukaan (B): pilih jenis, lalu ketuk tembok.',
-        '• Ukur keliling (U): ketuk sudut awal, isi panjang + belok berurutan, cek selisih & diagonal, lalu Buat ruangan.',
-        '• Perabot (P): pilih jenis, ketuk denah. Seret untuk memindah (menempel ke tembok), R = putar 90°. Ukuran & detail di panel.',
-        '• Zona lantai (Perabot → Lantai & taman): rumput sintetis, koral, deck, dll. Mis. strip 1 m di dapur: dalam 100 cm, nempel tembok.',
-        '• Jalan (simulasi): panel Denah → Jalan. Pilih sisi, arah turun, kemiringan (° atau %), tinggi jalan relatif lantai.',
-        '• Lantai 2: tab Lantai di toolbar (+ = tambah, bisa salin tembok). Alat bekerja di lantai aktif; 3D menumpuk lantai, centang Lantai atas untuk lantai di atasnya.',
-        '• Tangga: Perabot → Tangga (lurus / L / U). Atur tapak, tinggi naik, lebar jalur, bordes, pegangan di panel; panel menghitung optrede & antrede.',
-        '• Salin & tempel: pilih bukaan/perabot → Ctrl+C → Ctrl+V → ketuk tembok/denah tujuan (berkali-kali, Esc selesai). Jendela + ventilasi di atasnya ikut tersalin.',
-        '• Pagar: di alat Tembok pilih Pagar, atau ubah tembok di panel (gaya besi / bata + besi / kayu, tinggi bawaan 150 cm). Bisa diberi gerbang lewat bukaan.',
-        '• Pintu: Ventilasi atas (Jalusi/Kaca mati) menyatu di kusen, atur di panel pintu. Exhaust fan ada di jenis bukaan.',
-        '• Lekukan: pilih tembok → + Lekukan (ceruk/tonjolan). Atur lebar, tinggi, ambang, kedalaman, masuk/menonjol, dan muka tembok di panel.',
-        '• Atap ruangan di panel ruangan: Dak / Terbuka / Kanopi bening. Sebagian ruangan: pisahkan dulu dengan Pemisah.',
-        '',
-        'PROYEK',
-        '• Tombol nama proyek (kiri atas): ganti proyek, buat Sandbox baru (kavling bebas / tanpa kavling), atau salin denah jadi sandbox.',
-        '• Rumah Tanjungsari tetap ada dan tidak bisa dihapus.',
-        '',
-        'KEYBOARD',
-        '• Ctrl+Z / Ctrl+Y: undo / redo · Delete: hapus pilihan · Esc: selesai/batal',
-        '• Spasi + seret atau tombol tengah mouse: geser denah · roda mouse: zoom',
-        '• 3D mode Jalan: WASD / panah, Shift = cepat, Q/E = putar, seret = lihat sekeliling',
-        '• 3D: ketuk bukaan untuk memilih, lalu seret untuk menggeser (jendela/ventilasi/roster juga naik-turun, bisa pindah tembok). Titik biru kiri/kanan = lebar, atas/bawah = tinggi.',
-        '',
-        'KOORDINAT',
-        '• x = barat→timur (depan→belakang), y = selatan→utara, z = tinggi. Satuan input cm, ekspor meter.',
-        '',
-        'Data tersimpan otomatis di browser ini. Ekspor JSON secara berkala sebagai cadangan.',
-      ].join('\n'),
-    });
-  },
+  help: () => openHelp(),
 };
 
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((b) => {
@@ -605,6 +645,18 @@ window.addEventListener('keydown', (e) => {
       });
     return;
   }
+  if (k === 'n') {
+    void actions['quick-room']();
+    return;
+  }
+  if (k === 'f') {
+    editor.fit();
+    return;
+  }
+  if (e.key === '?') {
+    openHelp();
+    return;
+  }
   const map: Record<string, Tool> = { v: 'select', t: 'wall', b: 'opening', u: 'walk', p: 'furniture' };
   if (map[k]) setTool(map[k]);
 });
@@ -622,12 +674,9 @@ document.addEventListener('visibilitychange', () => {
 applyView();
 setTool('select');
 syncProjectUI();
-if (!store.plan.nodes.length) {
-  toast(
-    projectKind() === 'tanjungsari'
-      ? 'Denah kosong. Gambar tembok, pakai Ukur keliling, atau menu Data → Muat denah lama. Untuk rumah lain: tombol proyek → Sandbox baru.'
-      : 'Sandbox kosong. Gambar tembok atau pakai Ukur keliling, lalu pasang perabot.',
-    'info',
-    7000,
-  );
+syncEmptyState();
+// HP: denah kosong → tutup panel agar kartu sambutan & denah punya ruang.
+if (narrowMq.matches && !store.plan.nodes.length) {
+  $('#side').classList.add('collapsed');
+  $('#panelToggle').textContent = 'Panel ▴';
 }

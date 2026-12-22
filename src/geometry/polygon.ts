@@ -98,3 +98,34 @@ export function offsetPolygon(pts: V[], dists: number[]): V[] {
     return x;
   });
 }
+
+/**
+ * Irisan poligon subject (boleh cekung) dengan poligon cembung clip (Sutherland–Hodgman).
+ * Hasil kosong bila tidak beririsan.
+ */
+export function clipConvex(subject: V[], clip: V[]): V[] {
+  const c = signedArea(clip) < 0 ? [...clip].reverse() : clip;
+  let out = subject;
+  for (let i = 0; i < c.length && out.length; i++) {
+    const a = c[i];
+    const b = c[(i + 1) % c.length];
+    const inside = (p: V) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-9;
+    const cut = (p: V, q: V): V => {
+      const d1 = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+      const d2 = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+      const t = d1 / (d1 - d2);
+      return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
+    };
+    const inp = out;
+    out = [];
+    for (let j = 0; j < inp.length; j++) {
+      const p = inp[j];
+      const q = inp[(j + 1) % inp.length];
+      const pin = inside(p);
+      const qin = inside(q);
+      if (pin) out.push(p);
+      if (pin !== qin) out.push(cut(p, q));
+    }
+  }
+  return out.length >= 3 && polygonArea(out) > 1e-6 ? out : [];
+}

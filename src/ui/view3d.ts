@@ -12,6 +12,7 @@ import { DEFAULT_FENCE, OPENING_TYPES } from '../model/plan';
 import { FurnMat, furnitureBase, furnitureCorners, furnitureParts } from '../geometry/furniture';
 import { V3, boundaryPolygon, roadGeom } from '../geometry/road';
 import { activeElevation, activeIndex, allStoreys } from '../model/storeys';
+import { type StairVoid, stairVoids, voidHoles } from '../geometry/stairs';
 import { PAINT_MAT } from '../model/furniture';
 import { floorMaterialInfo } from '../model/plan';
 import { floorPattern } from './floorPattern';
@@ -304,10 +305,17 @@ export class View3D {
     return m;
   }
 
-  private shapeOf(poly: V[]) {
+  private shapeOf(poly: V[], voids: StairVoid[] = []) {
     const s = new THREE.Shape();
     poly.forEach((p, i) => (i ? s.lineTo(p.x * M, p.y * M) : s.moveTo(p.x * M, p.y * M)));
     s.closePath();
+    // Void tangga: lubang di lantai/dak.
+    for (const h of voids.length ? voidHoles(poly, voids) : []) {
+      const path = new THREE.Path();
+      h.forEach((p, i) => (i ? path.lineTo(p.x * M, p.y * M) : path.moveTo(p.x * M, p.y * M)));
+      path.closePath();
+      s.holes.push(path);
+    }
     return s;
   }
 
@@ -346,7 +354,9 @@ export class View3D {
     const act = activeIndex(plan);
     this.activeElev = activeElevation(plan);
     this.handles.position.y = this.activeElev * M;
-    for (const { storey, index, plan: sp } of allStoreys(plan)) {
+    const storeys = allStoreys(plan);
+    const voids = storeys.map((s) => stairVoids(s.plan));
+    for (const { storey, index, plan: sp } of storeys) {
       if (index > act && !this.showUpper) continue;
       const g = new THREE.Group();
       g.position.y = storey.elevation * M;
@@ -354,7 +364,10 @@ export class View3D {
       this.content = g;
       try {
         const isActive = index === act;
-        this.buildStorey(sp, isActive ? cutH : Infinity, isActive ? this.showSlab : true, isActive ? this.cut === 'full' : true);
+        this.buildStorey(sp, isActive ? cutH : Infinity, isActive ? this.showSlab : true, isActive ? this.cut === 'full' : true, {
+          floor: index > 0 ? voids[index - 1] : [],
+          slab: index < storeys.length - 1 ? voids[index] : [],
+        });
       } finally {
         this.content = root;
       }
@@ -375,13 +388,13 @@ export class View3D {
   }
 
   /** Isi satu lantai (lantai ruangan, tembok & bukaan, perabot, dak/kanopi) ke this.content. */
-  private buildStorey(plan: Plan, cutH: number, showSlab: boolean, full: boolean) {
-    // Lantai
+  private buildStorey(plan: Plan, cutH: number, showSlab: boolean, full: boolean, voids: { floor: StairVoid[]; slab: StairVoid[] } = { floor: [], slab: [] }) {
+    // Lantai (berlubang di atas tangga lantai bawah)
     const map = edgeWallMap(plan);
     for (const r of plan.rooms) {
       const inner = roomInnerPolygon(plan, r, map);
       if (inner.length < 3) continue;
-      const g = new THREE.ShapeGeometry(this.shapeOf(inner));
+      const g = new THREE.ShapeGeometry(this.shapeOf(inner, voids.floor));
       g.rotateX(-Math.PI / 2);
       const mat = r.floor ? this.floorMat(r.floor) : (this.mats[`floor_${r.type}`] ?? this.mats.floor_kamar);
       const m = new THREE.Mesh(g, mat);
@@ -447,7 +460,7 @@ export class View3D {
           continue;
         }
         if (r.roof !== 'dak' || !showSlab) continue;
-        const g = new THREE.ExtrudeGeometry(this.shapeOf(poly), { depth: plan.settings.slabThickness * M, bevelEnabled: false });
+        const g = new THREE.ExtrudeGeometry(this.shapeOf(poly, voids.slab), { depth: plan.settings.slabThickness * M, bevelEnabled: false });
         g.rotateX(-Math.PI / 2);
         const m = new THREE.Mesh(g, this.mats.slab);
         m.userData.baseMat = this.mats.slab;
@@ -823,14 +836,27 @@ export class View3D {
     const grp = new THREE.Group();
     const sel: Selection = { kind: 'furniture', id: f.id };
     for (const p of furnitureParts(f)) {
+      // Warna pilihan menggantikan bahan utama (mis. cat mobil, kain sofa).
+      const painted = f.color && p.mat === PAINT_MAT[f.type];
+      const mat = painted ? this.colorMat(f.color!, p.mat === 'cat' ? 0.45 : 0.8) : (this.mats[`furn_${p.mat}`] ?? this.mats.furn_kayu);
+      if (p.shape === 'prism' && p.pts) {
+        // Poligon diekstrusi: bentuk di (x, y denah), diputar supaya ekstrusi jadi tinggi (three Y).
+        const g = new THREE.ExtrudeGeometry(new THREE.Shape(p.pts.map(([x, y]) => new THREE.Vector2(x * M, y * M))), {
+          depth: (p.max[2] - p.min[2]) * M,
+          bevelEnabled: false,
+        });
+        g.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(g, mat);
+        m.userData.baseMat = mat;
+        m.position.y = p.min[2] * M;
+        grp.add(this.tag(m, sel));
+        continue;
+      }
       const sx = (p.max[0] - p.min[0]) * M;
       const sy = (p.max[1] - p.min[1]) * M;
       const sz = (p.max[2] - p.min[2]) * M;
       // Geometri satuan bersama (kotak / silinder per sumbu), ukuran lewat skala mesh.
       const g = p.shape === 'cyl' ? UNIT_CYL[p.axis] : UNIT_BOX;
-      // Warna pilihan menggantikan bahan utama (mis. cat mobil, kain sofa).
-      const painted = f.color && p.mat === PAINT_MAT[f.type];
-      const mat = painted ? this.colorMat(f.color!, p.mat === 'cat' ? 0.45 : 0.8) : (this.mats[`furn_${p.mat}`] ?? this.mats.furn_kayu);
       const m = new THREE.Mesh(g, mat);
       m.userData.baseMat = mat;
       m.scale.set(Math.max(1e-4, sx), Math.max(1e-4, sz), Math.max(1e-4, sy)); // three X = x denah, Y = z denah, Z = y denah

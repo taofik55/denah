@@ -3,7 +3,7 @@ import type { ProjectInfo } from '../model/projects';
 import type { SandboxOptions } from '../model/plan';
 import { esc } from './dialogs';
 
-function modal(html: string, wide = false): { wrap: HTMLElement; close: () => void } {
+export function modal(html: string, wide = false): { wrap: HTMLElement; close: () => void } {
   const wrap = document.createElement('div');
   wrap.className = 'modal';
   wrap.innerHTML = `<div class="dialog${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;

@@ -1,9 +1,202 @@
-// Tangga (jenis perabot 'tangga'): tata letak lurus / L (bordes di sudut) / U, dipakai 2D, 3D, ekspor & Blender.
+// Tangga (jenis perabot 'tangga'): tata letak lurus / L (bordes di sudut) / U / spiral, dipakai 2D, 3D, ekspor & Blender.
 // Bingkai lokal perabot: x = lebar (−W/2..W/2), y = dalam (−D/2 depan .. D/2 belakang), z dari lantai.
-// Naik dimulai dari sisi depan (−y). Bentuk L berbelok ke kanan (tombol cermin = belok kiri).
-import type { Furniture } from '../model/types';
+// Naik dimulai dari sisi depan (−y). Bentuk L & spiral berbelok ke kanan (tombol cermin = belok kiri).
+import type { Furniture, Plan } from '../model/types';
 import { paramValue } from '../model/furniture';
-import { type FurnMat, furnitureParts } from './furniture';
+import { type FurnMat, furnitureParts, furnitureToWorld } from './furniture';
+import { type V } from './vec';
+import { clipConvex, offsetPolygon, pointInPolygon, polygonArea, segmentIntersection, signedArea } from './polygon';
+
+/** Void (lubang dak) satu tangga: garis luar (berlawanan jarum jam) + potongan persegi penyusunnya. Koordinat denah. */
+export interface StairVoid {
+  outline: V[];
+  pieces: V[][];
+}
+
+/** Ruang kepala bawaan (cm) untuk void otomatis. */
+export const VOID_HEADROOM = 200;
+
+type Rect = [number, number, number, number]; // x0, x1, y0, y1 (lokal)
+
+/** Persegi-persegi void tangga dalam bingkai lokal (sebelum cermin). slab = tebal dak (cm). */
+export function stairVoidRects(f: StairSource, slab: number): Rect[] {
+  const P = (k: string) => paramValue('tangga', f.params, k);
+  const mode = Math.round(P('void'));
+  if (mode === 3) return [];
+  const d2 = f.depth / 2;
+  if (mode === 2) {
+    const W = P('voidW') > 0 ? P('voidW') : f.width;
+    const D = P('voidD') > 0 ? P('voidD') : f.depth;
+    const cx = P('voidX');
+    const y1 = d2 - P('voidY');
+    return [[cx - W / 2, cx + W / 2, y1 - D, y1]];
+  }
+  const L = stairLayout(f);
+  // Otomatis: hanya bagian yang injakannya lebih tinggi dari (tinggi naik − dak − ruang kepala).
+  const zt = mode === 1 ? -Infinity : f.height - slab - Math.max(0, P('ruangKepala'));
+  const out: Rect[] = [];
+  const steps = stairSteps(L);
+  for (const fl of L.flights) {
+    const s = steps.filter((x) => x.flight === fl && x.z > zt);
+    if (!s.length) continue;
+    out.push([Math.min(...s.map((x) => x.x0)), Math.max(...s.map((x) => x.x1)), Math.min(...s.map((x) => x.y0)), Math.max(...s.map((x) => x.y1))]);
+  }
+  const ld = L.landing;
+  if (ld && ld.z > zt) out.push([ld.x0, ld.x1, ld.y0, ld.y1]);
+  // Tangga terlalu pendek untuk ruang kepala: tetap beri lubang di anak tangga teratas.
+  if (!out.length && steps.length) {
+    const t = steps[steps.length - 1];
+    out.push([t.x0, t.x1, t.y0, t.y1]);
+  }
+  return out;
+}
+
+/** Garis luar gabungan persegi sejajar sumbu (berlawanan jarum jam). Bisa lebih dari satu bila terpisah. */
+export function rectUnionOutlines(rects: Rect[]): V[][] {
+  const xs = [...new Set(rects.flatMap((r) => [r[0], r[1]]))].sort((a, b) => a - b);
+  const ys = [...new Set(rects.flatMap((r) => [r[2], r[3]]))].sort((a, b) => a - b);
+  const cov = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1) return false;
+    const cx = (xs[i] + xs[i + 1]) / 2;
+    const cy = (ys[j] + ys[j + 1]) / 2;
+    return rects.some((r) => cx > r[0] && cx < r[1] && cy > r[2] && cy < r[3]);
+  };
+  const key = (p: V) => `${p.x},${p.y}`;
+  const next = new Map<string, V>();
+  for (let i = 0; i < xs.length - 1; i++)
+    for (let j = 0; j < ys.length - 1; j++) {
+      if (!cov(i, j)) continue;
+      const a = { x: xs[i], y: ys[j] };
+      const b = { x: xs[i + 1], y: ys[j] };
+      const c = { x: xs[i + 1], y: ys[j + 1] };
+      const d = { x: xs[i], y: ys[j + 1] };
+      if (!cov(i, j - 1)) next.set(key(a), b);
+      if (!cov(i + 1, j)) next.set(key(b), c);
+      if (!cov(i, j + 1)) next.set(key(c), d);
+      if (!cov(i - 1, j)) next.set(key(d), a);
+    }
+  const loops: V[][] = [];
+  while (next.size) {
+    const [k0, first] = next.entries().next().value as [string, V];
+    const [sx, sy] = k0.split(',').map(Number);
+    const loop: V[] = [{ x: sx, y: sy }];
+    next.delete(k0);
+    let p = first;
+    let guard = 0;
+    while (key(p) !== k0 && guard++ < 10000) {
+      loop.push(p);
+      const q = next.get(key(p));
+      if (!q) break;
+      next.delete(key(p));
+      p = q;
+    }
+    // Buang titik segaris.
+    const simple = loop.filter((pt, i) => {
+      const a = loop[(i - 1 + loop.length) % loop.length];
+      const b = loop[(i + 1) % loop.length];
+      return Math.abs((pt.x - a.x) * (b.y - pt.y) - (pt.y - a.y) * (b.x - pt.x)) > 1e-9;
+    });
+    if (simple.length >= 3 && signedArea(simple) > 0) loops.push(simple);
+  }
+  return loops;
+}
+
+const rectPoly = ([x0, x1, y0, y1]: Rect): V[] => [
+  { x: x0, y: y0 },
+  { x: x1, y: y0 },
+  { x: x1, y: y1 },
+  { x: x0, y: y1 },
+];
+
+/** Void spiral (mode Otomatis / Seluruh tangga): juring lingkaran di atas injakan yang perlu ruang kepala. */
+function spiralVoidLocal(f: StairSource, slab: number): StairVoid[] {
+  const P = (k: string) => paramValue('tangga', f.params, k);
+  const mode = Math.round(P('void'));
+  const S = spiralLayout(f);
+  const R = S.R + 1;
+  const zt = mode === 1 ? -Infinity : f.height - slab - Math.max(0, P('ruangKepala'));
+  let ts = S.treads.filter((t) => t.z > zt);
+  if (!ts.length) ts = S.treads.slice(-1);
+  const lo = Math.min(...ts.map((t) => Math.min(t.a0, t.a1)));
+  const hi = Math.max(...ts.map((t) => Math.max(t.a0, t.a1)));
+  const arc = (a: number, b: number) => {
+    const n = Math.max(1, Math.ceil(((b - a) * 180) / Math.PI / 7.5));
+    return Array.from({ length: n + 1 }, (_, i) => ({ x: R * Math.cos(a + ((b - a) * i) / n), y: R * Math.sin(a + ((b - a) * i) / n) }));
+  };
+  // Potongan cembung: juring ≤ 90° masing-masing.
+  const full = hi - lo >= 2 * Math.PI - 1e-6;
+  const a0 = full ? 0 : lo;
+  const span = full ? 2 * Math.PI : hi - lo;
+  const k = Math.max(1, Math.ceil(span / (Math.PI / 2) - 1e-9));
+  const pieces = Array.from({ length: k }, (_, i) => [{ x: 0, y: 0 }, ...arc(a0 + (span * i) / k, a0 + (span * (i + 1)) / k)]);
+  const outline = full ? arc(0, 2 * Math.PI).slice(0, -1) : [{ x: 0, y: 0 }, ...arc(lo, hi)];
+  return [{ outline, pieces }];
+}
+
+/** Void satu tangga dalam bingkai lokal (sebelum cermin), garis luar berlawanan jarum jam. */
+export function stairVoidLocal(f: StairSource, slab: number): StairVoid[] {
+  const mode = Math.round(paramValue('tangga', f.params, 'void'));
+  if (isSpiral(f) && (mode === 0 || mode === 1)) return spiralVoidLocal(f, slab);
+  const rects = stairVoidRects(f, slab);
+  if (!rects.length) return [];
+  const pieces = rects.map(rectPoly);
+  const outlines = rectUnionOutlines(rects);
+  return outlines.length === 1 ? [{ outline: outlines[0], pieces }] : pieces.map((p) => ({ outline: p, pieces: [p] }));
+}
+
+/** Kotak pembungkus void lokal [x0, x1, y0, y1], null bila tanpa void. */
+export function stairVoidBox(f: StairSource, slab: number): Rect | null {
+  const pts = stairVoidLocal(f, slab).flatMap((v) => v.outline);
+  if (!pts.length) return null;
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+}
+
+/** Void satu tangga dalam koordinat denah (kosong bila mode Tanpa). */
+export function stairVoid(f: Furniture, slab: number): StairVoid[] {
+  // Cermin membalik arah putaran, jadi urutan titik ikut dibalik. Rotasi tidak.
+  const mir = (pts: V[]) => (f.mirror ? pts.map((p) => ({ x: -p.x, y: p.y })).reverse() : pts);
+  const toW = (pts: V[]) => mir(pts).map((p) => furnitureToWorld(f, p.x, p.y));
+  return stairVoidLocal(f, slab).map((v) => ({ outline: toW(v.outline), pieces: v.pieces.map(toW) }));
+}
+
+/** Void semua tangga di satu lantai — lubang di dak lantai itu dan di lantai di atasnya. */
+export function stairVoids(plan: Plan): StairVoid[] {
+  return plan.furniture.filter((f) => f.type === 'tangga').flatMap((f) => stairVoid(f, plan.settings.slabThickness));
+}
+
+const insidePoly = (pts: V[], poly: V[]) =>
+  pts.every((p) => pointInPolygon(p, poly)) &&
+  !pts.some((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    return poly.some((c, j) => segmentIntersection(a, b, c, poly[(j + 1) % poly.length]));
+  });
+
+/**
+ * Lubang void di dalam satu poligon lantai/dak, diciutkan sedikit (inset cm) agar tidak menyentuh tepi poligon.
+ * Void yang keluar dari poligon dipotong per persegi penyusunnya.
+ */
+export function voidHoles(poly: V[], voids: StairVoid[], inset = 0.5): V[][] {
+  const out: V[][] = [];
+  const shrink = (h: V[]) => {
+    const c = signedArea(h) < 0 ? [...h].reverse() : h;
+    return offsetPolygon(c, c.map(() => inset));
+  };
+  for (const v of voids) {
+    const o = shrink(v.outline);
+    if (insidePoly(o, poly)) {
+      out.push(o);
+      continue;
+    }
+    for (const piece of v.pieces) {
+      const h = clipConvex(poly, piece);
+      if (h.length < 3 || polygonArea(h) < 25) continue;
+      out.push(shrink(h));
+    }
+  }
+  return out;
+}
 
 /** Masuknya injakan kantilever ke dalam dinding (cm). */
 const EMBED = 5;
@@ -188,6 +381,11 @@ export interface StairInfo {
 }
 
 export function stairInfo(f: StairSource): StairInfo {
+  if (isSpiral(f)) {
+    const S = spiralLayout(f);
+    const tread = S.rw * S.step;
+    return { total: S.total, rise: S.rise, treads: [tread], comfort: 2 * S.rise + tread, stepsBeforeLanding: null };
+  }
   const L = stairLayout(f);
   const treads = L.flights.map((x) => x.tread);
   return {
@@ -256,7 +454,7 @@ export interface StairWc {
 /** WC di kolong tangga (parameter kolong = 2): ruang di bawah bagian yang tinggi, dinding pembatas, pintu, kloset. */
 export function stairWc(f: StairSource): StairWc | null {
   const P = (k: string) => paramValue('tangga', f.params, k);
-  if (Math.round(P('kolong')) !== 2) return null;
+  if (Math.round(P('kolong')) !== 2 || isSpiral(f)) return null;
   const L = stairLayout(f);
   const w2 = f.width / 2;
   const d2 = f.depth / 2;
@@ -378,10 +576,9 @@ function wcParts(f: StairSource, L: StairLayout, wc: StairWc, B: Box): void {
   }
 }
 
-/** Potongan 3D tangga (box saja). */
-
-/** Potongan 3D tangga (box saja). */
-export function stairParts(f: StairSource, B: Box): void {
+/** Potongan 3D tangga. */
+export function stairParts(f: StairSource, B: Box, C: Box, Pr: Prism): void {
+  if (isSpiral(f)) return spiralParts(f, C, Pr);
   const L = stairLayout(f);
   const P = (k: string) => paramValue('tangga', f.params, k);
   const body = Math.round(P('massif'));
@@ -487,5 +684,98 @@ export function stairParts(f: StairSource, B: Box): void {
         B(x - 1, x + 1, y - 1, y + 1, ld.z, ld.z + RH, 'logam');
       }
     }
+  }
+}
+
+// ---------------------------------------------------------------- spiral
+
+type Prism = (pts: [number, number][], z0: number, z1: number, mat: FurnMat) => void;
+
+export const isSpiral = (f: StairSource) => Math.round(paramValue('tangga', f.params, 'bentuk')) === 3;
+
+export interface SpiralTread {
+  /** Sudut awal & akhir (radian, bingkai lokal, 0 = +x); a1 < a0 karena naik searah jarum jam. */
+  a0: number;
+  a1: number;
+  z: number;
+}
+
+export interface SpiralLayout {
+  /** Jari-jari luar, tiang, dan garis jalan. */
+  R: number;
+  r: number;
+  rw: number;
+  total: number;
+  rise: number;
+  /** Sudut tiap injakan (radian). */
+  step: number;
+  treads: SpiralTread[];
+}
+
+/**
+ * Tangga spiral di tengah tapak (diameter = sisi terpendek). Mulai di sisi kiri (sudut 180°) dengan arah naik ke
+ * belakang (+y), berputar searah jarum jam (belok kanan) sejauh "putaran" derajat. Injakan teratas setinggi lantai atas.
+ */
+export function spiralLayout(f: StairSource): SpiralLayout {
+  const P = (k: string) => paramValue('tangga', f.params, k);
+  const R = Math.min(f.width, f.depth) / 2;
+  const r = clamp(P('tiang') / 2, 3, Math.max(3, R - 30));
+  const total = Math.max(3, Math.round(f.height / IDEAL_RISE));
+  const rise = f.height / total;
+  const sweep = (clamp(P('putaran'), 90, 1080) * Math.PI) / 180;
+  const step = sweep / total;
+  const treads = Array.from({ length: total }, (_, i) => ({ a0: Math.PI - i * step, a1: Math.PI - (i + 1) * step, z: (i + 1) * rise }));
+  return { R, r, rw: r + (R - r) * 0.55, total, rise, step, treads };
+}
+
+/** Poligon cembung satu injakan antara jari-jari r0 dan r1 (berlawanan jarum jam). */
+export function spiralTreadPoly(t: Pick<SpiralTread, 'a0' | 'a1'>, r0: number, r1: number): [number, number][] {
+  const lo = Math.min(t.a0, t.a1);
+  const hi = Math.max(t.a0, t.a1);
+  const n = Math.max(2, Math.ceil(((hi - lo) * 180) / Math.PI / 8));
+  const pts: [number, number][] = [[r0 * Math.cos(lo), r0 * Math.sin(lo)]];
+  for (let i = 0; i <= n; i++) {
+    const a = lo + ((hi - lo) * i) / n;
+    pts.push([r1 * Math.cos(a), r1 * Math.sin(a)]);
+  }
+  pts.push([r0 * Math.cos(hi), r0 * Math.sin(hi)]);
+  return pts;
+}
+
+/** Garis jalan spiral (titik-titik busur) untuk panah naik di denah. */
+export function spiralPath(S: SpiralLayout): [number, number][] {
+  const a0 = S.treads[0].a0;
+  const a1 = S.treads[S.treads.length - 1].a1;
+  const n = Math.max(8, Math.ceil(Math.abs(a0 - a1) / (Math.PI / 24)));
+  return Array.from({ length: n + 1 }, (_, i): [number, number] => {
+    const a = a0 + ((a1 - a0) * i) / n;
+    return [S.rw * Math.cos(a), S.rw * Math.sin(a)];
+  });
+}
+
+function spiralParts(f: StairSource, C: Box, Pr: Prism): void {
+  const S = spiralLayout(f);
+  const P = (k: string) => paramValue('tangga', f.params, k);
+  const finish = P('bahan') === 1 ? 'kayu' : 'keramik';
+  const rails = Math.round(P('pegangan'));
+  const RH = 90;
+  const { R, r } = S;
+  // Tiang tengah (sampai pegangan di atas injakan teratas bila ada pegangan).
+  C(-r, r, -r, r, 0, f.height + (rails > 0 ? RH : 0), 'logam');
+  for (const t of S.treads) {
+    Pr(spiralTreadPoly(t, r * 0.5, R), t.z - 4, t.z, finish);
+    // Pelat besi penopang di bawah injakan (lebih sempit dari injakan).
+    const mid = (t.a0 + t.a1) / 2;
+    const half = Math.abs(t.a0 - t.a1) * 0.3;
+    Pr(spiralTreadPoly({ a0: mid - half, a1: mid + half }, r * 0.5, R - 8), t.z - 7, t.z - 4, 'gelap');
+  }
+  if (rails <= 0) return;
+  // Pegangan sisi luar: tiang tiap injakan + pegangan bertingkat 90 cm di atas injakan.
+  for (const t of S.treads) {
+    const mid = (t.a0 + t.a1) / 2;
+    const x = (R - 3) * Math.cos(mid);
+    const y = (R - 3) * Math.sin(mid);
+    C(x - 1, x + 1, y - 1, y + 1, t.z, t.z + RH, 'logam');
+    Pr(spiralTreadPoly(t, R - 5, R - 1), t.z + RH - 4, t.z + RH, 'logam');
   }
 }

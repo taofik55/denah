@@ -57,17 +57,7 @@ export function addStorey(plan: Plan, opts: { name?: string; elevation?: number;
   const top = plan.storeys.length - 1;
   const id = newId('lt');
   const data = emptyData();
-  if (opts.copyWalls) {
-    const src = storeyPlan(plan, top);
-    const map = new Map<string, string>();
-    for (const n of src.nodes) {
-      const nid = newId('n');
-      map.set(n.id, nid);
-      data.nodes.push({ id: nid, x: n.x, y: n.y });
-    }
-    for (const w of src.walls)
-      data.walls.push({ ...JSON.parse(JSON.stringify(w)), id: newId('w'), nodeA: map.get(w.nodeA)!, nodeB: map.get(w.nodeB)!, height: null });
-  }
+  if (opts.copyWalls) copyWallsInto(storeyPlan(plan, top), data);
   plan.storeys.push({
     id,
     name: opts.name ?? `Lantai ${plan.storeys.length + 1}`,
@@ -75,6 +65,26 @@ export function addStorey(plan: Plan, opts: { name?: string; elevation?: number;
     data,
   });
   return id;
+}
+
+/** Salin node + tembok (tanpa tinggi khusus) dari src ke dst. */
+function copyWallsInto(src: Plan, dst: Pick<StoreyData, 'nodes' | 'walls'>) {
+  const map = new Map<string, string>();
+  for (const n of src.nodes) {
+    const nid = newId('n');
+    map.set(n.id, nid);
+    dst.nodes.push({ id: nid, x: n.x, y: n.y });
+  }
+  for (const w of src.walls)
+    dst.walls.push({ ...JSON.parse(JSON.stringify(w)), id: newId('w'), nodeA: map.get(w.nodeA)!, nodeB: map.get(w.nodeB)!, height: null });
+}
+
+/** Lantai aktif (kosong) diisi salinan tembok lantai tepat di bawahnya. false bila tidak ada lantai bawah. */
+export function copyWallsFromBelow(plan: Plan): boolean {
+  const i = activeIndex(plan);
+  if (i < 1) return false;
+  copyWallsInto(storeyPlan(plan, i - 1), plan);
+  return true;
 }
 
 /** Hapus lantai (minimal satu tersisa). Bila yang aktif dihapus, pindah ke lantai di bawahnya. */

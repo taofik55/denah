@@ -9,6 +9,7 @@ import { roomCenterPolygon, roomInnerPolygon, syncRooms } from '../geometry/room
 import { polygonArea } from '../geometry/polygon';
 import { wallLayout } from '../geometry/openings';
 import { roadGeom } from '../geometry/road';
+import { type StairVoid, stairVoids, voidHoles } from '../geometry/stairs';
 
 const toM = (v: number) => {
   const r = Math.round(v * 100) / 10000;
@@ -117,7 +118,7 @@ function convertData(p: StoreyData, f: Conv): StoreyData {
 }
 
 /** Isi satu lantai dalam meter + field turunan untuk Blender (plan = tampilan lantai itu). */
-function exportStorey(plan: Plan) {
+function exportStorey(plan: Plan, voids: { floor: StairVoid[]; slab: StairVoid[] } = { floor: [], slab: [] }) {
   const m = convertData(plan, toM) as unknown as {
     nodes: unknown[];
     walls: (Wall & { derived?: unknown })[];
@@ -141,7 +142,15 @@ function exportStorey(plan: Plan) {
     const inner = roomInnerPolygon(plan, src);
     r.polygon = inner.map(ptM);
     r.area = Math.round(polygonArea(inner) / 100 + 1e-7) / 100;
-    r.derived = { centerPolygon: roomCenterPolygon(plan, src).map(ptM) };
+    const center = roomCenterPolygon(plan, src);
+    // Void tangga: lubang lantai (tangga lantai bawah) & dak (tangga lantai ini, bila ada lantai di atasnya).
+    const floorHoles = voids.floor.length ? voidHoles(inner, voids.floor, 0.5).map((h) => h.map(ptM)) : [];
+    const slabHoles = voids.slab.length ? voidHoles(center, voids.slab, 0.5).map((h) => h.map(ptM)) : [];
+    r.derived = {
+      centerPolygon: center.map(ptM),
+      ...(floorHoles.length ? { floorHoles } : {}),
+      ...(slabHoles.length ? { slabHoles } : {}),
+    };
   });
   m.openings.forEach((o, i) => {
     const L = wallLayout(plan, plan.walls.find((w) => w.id === plan.openings[i].wallId)!);
@@ -157,6 +166,7 @@ function exportStorey(plan: Plan) {
         axis: p.axis,
         min: p.min.map(toM),
         max: p.max.map(toM),
+        ...(p.pts ? { pts: p.pts.map(([x, y]) => [toM(x), toM(y)]) } : {}),
         material: p.mat,
         // Warna pilihan pada bahan utama (Blender membuat material dari warna ini).
         ...(src.color && p.mat === PAINT_MAT[src.type] ? { color: src.color } : {}),
@@ -186,7 +196,9 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
       edgeLevels: rg.edgeZ.map(toM),
     };
   }
-  const ground = exportStorey(p0);
+  const sv = p0.storeys.map((_, i) => stairVoids(storeyPlan(p0, i)));
+  const voidsOf = (i: number) => ({ floor: i > 0 ? sv[i - 1] : [], slab: i < sv.length - 1 ? sv[i] : [] });
+  const ground = exportStorey(p0, voidsOf(0));
   return {
     schemaVersion: plan.schemaVersion,
     unit: 'm',
@@ -197,7 +209,7 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
     lot: m.lot,
     road: m.road,
     activeStorey: plan.activeStorey,
-    storeys: p0.storeys.map((st, i) => ({ id: st.id, name: st.name, elevation: toM(st.elevation), ...(i > 0 ? exportStorey(storeyPlan(p0, i)) : {}) })),
+    storeys: p0.storeys.map((st, i) => ({ id: st.id, name: st.name, elevation: toM(st.elevation), ...(i > 0 ? exportStorey(storeyPlan(p0, i), voidsOf(i)) : {}) })),
     ...ground,
   };
 }

@@ -25,10 +25,11 @@ import { MagnetLine, WallMoveTarget, moveWall, nodeDragTarget, nodeMagnetLines, 
 import { SnapResult, snapAngleDir, snapPoint } from '../geometry/snap';
 import { esc, promptNumber, toast } from './dialogs';
 import { FURNITURE } from '../model/furniture';
-import { furnitureCorners, getFurniture, makeFurniture, snapFurnitureToWalls } from '../geometry/furniture';
+import { furnitureBase, furnitureCorners, getFurniture, makeFurniture, snapFurnitureToWalls } from '../geometry/furniture';
 import { furnitureSymbol } from './furniture2d';
 import { gradePct, roadGeom } from '../geometry/road';
 import { activeIndex, storeyPlan } from '../model/storeys';
+import { type StairVoid, stairVoid, stairVoids } from '../geometry/stairs';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture' | 'paste';
 
@@ -48,7 +49,7 @@ function loadClip(): Clip | null {
 }
 
 type Gesture =
-  | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; panned: boolean }
+  | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; panned: boolean; right?: boolean }
   | { type: 'pinch'; d0: number; s0: number; world: V }
   | {
       type: 'node';
@@ -105,6 +106,8 @@ export class Editor2D {
   walkStart: V | null = null;
   onWalkPick: ((p: V) => void) | null = null;
   onStateChange: (() => void) | null = null;
+  /** Diminta keluar dari alat gambar (selesai menggambar tembok) — main kembali ke alat Pilih. */
+  onExitTool: (() => void) | null = null;
   spaceDown = false;
   private pointers = new Map<number, V>();
   private gesture: Gesture | null = null;
@@ -252,6 +255,13 @@ export class Editor2D {
     this.requestRender();
   }
 
+  /** Selesai menggambar tembok: putus rantai lalu kembali ke alat Pilih. */
+  doneDrawing() {
+    this.finishDraw();
+    if (this.onExitTool) this.onExitTool();
+    else this.setTool('select');
+  }
+
   finishDraw() {
     this.draw = null;
     this.lengthBuffer = '';
@@ -274,6 +284,7 @@ export class Editor2D {
     if (!this.draw) return;
     const a = this.draw.last;
     const b = roundV(p);
+    const rooms0 = this.store.plan.rooms.length;
     const err = this.store.commit((plan) => {
       addWallBetween(plan, a, b, { thickness: this.thickness, kind: this.wallKind });
     });
@@ -284,8 +295,12 @@ export class Editor2D {
     this.draw.last = b;
     this.draw.count += 1;
     this.lengthBuffer = '';
-    if (this.draw.count >= 2 && dist(b, this.draw.start) < 1) this.finishDraw();
-    else this.onStateChange?.();
+    const closed = this.draw.count >= 2 && dist(b, this.draw.start) < 1;
+    if (closed || this.store.plan.rooms.length > rooms0) {
+      // Rantai tertutup / ruangan baru terbentuk: kembali ke Pilih supaya kursor tidak lanjut menggambar.
+      this.doneDrawing();
+      toast('Ruangan terbentuk — kembali ke Pilih. Tekan T untuk menggambar tembok lagi.', 'ok');
+    } else this.onStateChange?.();
     this.requestRender();
   }
 
@@ -330,7 +345,7 @@ export class Editor2D {
         return true;
       }
       if (e.key === 'Escape') {
-        this.finishDraw();
+        this.doneDrawing();
         return true;
       }
     }
@@ -516,6 +531,18 @@ export class Editor2D {
     return out;
   }
 
+  /** SVG void tangga: garis putus-putus + silang per potongan. filled = lantai atas (lubang menutupi lantai). */
+  private voidSvg(v: StairVoid, filled: boolean): string[] {
+    const out = [`<polygon class="stair-void${filled ? '' : ' outline'}" points="${pts(v.outline.map((p) => this.toScreen(p)))}"/>`];
+    for (const pc of v.pieces) {
+      const q = pc.map((p) => this.toScreen(p));
+      out.push(`<path class="stair-void-x" d="M${q[0].x},${q[0].y}L${q[2].x},${q[2].y}M${q[1].x},${q[1].y}L${q[3].x},${q[3].y}"/>`);
+    }
+    const c = this.toScreen(centroid(v.outline));
+    out.push(`<text class="stair-void-t" x="${c.x}" y="${c.y - 4}">VOID</text>`);
+    return out;
+  }
+
   /** Isi lantai tepat di bawah lantai aktif (null bila lantai aktif paling bawah). */
   private belowStorey(): Plan | null {
     const plan = this.store.plan;
@@ -557,7 +584,7 @@ export class Editor2D {
     const id = t?.getAttribute('data-id') ?? '';
     this.down = { x: p.x, y: p.y, kind, id, wall: t?.getAttribute('data-wall') ?? '', room: t?.getAttribute('data-room') ?? '' };
     if (e.button === 1 || e.button === 2 || this.spaceDown) {
-      this.gesture = { type: 'pan', sx: p.x, sy: p.y, ox: this.ox, oy: this.oy, panned: true };
+      this.gesture = { type: 'pan', sx: p.x, sy: p.y, ox: this.ox, oy: this.oy, panned: true, right: e.button === 2 };
       return;
     }
     // Titik (atau bulatan ujung tembok terpilih): seret bebas x/y dengan magnet lurus.
@@ -709,6 +736,11 @@ export class Editor2D {
       this.snapped = null;
       return;
     }
+    // Klik kanan tanpa menggeser saat menggambar tembok = selesai.
+    if (g.type === 'pan' && g.right && !cancel && this.tool === 'wall') {
+      const p = this.eventPos(e);
+      if (Math.hypot(p.x - g.sx, p.y - g.sy) < 6) this.doneDrawing();
+    }
     if (g.type === 'pan' && !g.panned && !cancel && this.down) {
       const p = this.eventPos(e);
       this.tap(this.down, p);
@@ -768,6 +800,12 @@ export class Editor2D {
       case 'furniture': {
         const f = makeFurniture(this.furnitureType, world);
         Object.assign(f, this.placeFurniture(f, world, true));
+        // Tangga dengan lantai di atasnya: tinggi naik = lantai ke lantai atas.
+        const up = plan.storeys[activeIndex(plan) + 1];
+        if (f.type === 'tangga' && up) {
+          const rise = Math.round(up.elevation - plan.storeys[activeIndex(plan)].elevation - furnitureBase(plan, f));
+          if (rise >= 100) f.height = rise;
+        }
         const err = this.store.commit((pl) => void pl.furniture.push(f));
         if (err) toast(err, 'error');
         else {
@@ -903,6 +941,8 @@ export class Editor2D {
         const sb = this.toScreen(b);
         out.push(`<line class="ghost-wall" x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke-width="${Math.max(2, w.thickness * this.s)}"/>`);
       }
+      // Void tangga lantai bawah: lantai & dak di sini dilubangi.
+      for (const v of stairVoids(below)) out.push(...this.voidSvg(v, true));
     }
 
     // Tembok
@@ -1004,6 +1044,12 @@ export class Editor2D {
           (r.roof === 'kanopi' ? `<text class="rroof" y="26">kanopi bening</text>` : r.roof === 'terbuka' && r.type !== 'luar' ? `<text class="rroof" y="26">atap terbuka</text>` : '') +
           `</g>`,
       );
+    }
+
+    // Tangga terpilih & ada lantai di atasnya: tampilkan garis void di dak.
+    if (sel?.kind === 'furniture' && plan.storeys[activeIndex(plan) + 1]) {
+      const f = getFurniture(plan, sel.id);
+      if (f?.type === 'tangga') for (const v of stairVoid(f, plan.settings.slabThickness)) out.push(...this.voidSvg(v, false));
     }
 
     for (const f of plan.furniture) {

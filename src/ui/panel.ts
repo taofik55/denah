@@ -2,10 +2,10 @@
 import type { Compass, FenceStyle, FloorMaterial, Furniture, FurnitureType, Opening, OpeningType, Plan, Road, RoofType, Room, RoomType, Wall } from '../model/types';
 import { alongOptions, defaultRoad, gradePct, roadGeom } from '../geometry/road';
 import type { ProjectKind } from '../model/projects';
-import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, PAINT_MAT, paramValue } from '../model/furniture';
-import { defaultFurnitureName, getFurniture, normAngle, updateFurniture } from '../geometry/furniture';
-import { stairInfo, stairWc } from '../geometry/stairs';
-import { activeStorey, addStorey, deleteStorey, switchStorey } from '../model/storeys';
+import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, PAINT_MAT, paramValue, paramVisible } from '../model/furniture';
+import { defaultFurnitureName, getFurniture, normAngle, updateFurniture, furnitureBase } from '../geometry/furniture';
+import { isSpiral, spiralLayout, stairInfo, stairVoidBox, stairWc } from '../geometry/stairs';
+import { activeIndex, activeStorey, addStorey, deleteStorey, switchStorey } from '../model/storeys';
 import { FURN_COLORS } from './view3d';
 
 /** Warna bawaan bahan perabot sebagai #rrggbb (untuk pemilih warna). */
@@ -30,7 +30,14 @@ function stairHint(f: Furniture): string {
     : Math.round(paramValue('tangga', f.params, 'kolong')) === 2
       ? '<p class="hint">⚠ Kolong terlalu sempit untuk WC (min ±60 × 60 cm, pintu ≥ 40 cm). Perbesar tapak atau lebar jalur.</p>'
       : '';
-  return `<div class="stat"><span>Anak tangga</span><b>${s.total}${s.stepsBeforeLanding != null ? ` (${s.stepsBeforeLanding} + bordes + ${s.total - 1 - s.stepsBeforeLanding})` : ''}</b></div>
+  const sp = isSpiral(f) ? spiralLayout(f) : null;
+  const spHtml = sp
+    ? `<div class="stat"><span>Diameter / lebar injakan</span><b>${fmtCm(2 * sp.R)} / ${fmtCm(sp.R - sp.r)} cm</b></div>
+       <p class="hint">Spiral: antrede diukur di garis jalan (±${fmtCm(sp.rw)} cm dari tiang). ${
+         sp.R < 70 ? '⚠ Diameter di bawah 140 cm terasa sempit; ' : ''
+       }Perbesar sudut putar supaya injakan lebih lebar, atau perkecil supaya tangga lebih curam.</p>`
+    : '';
+  return `${spHtml}<div class="stat"><span>Anak tangga</span><b>${s.total}${s.stepsBeforeLanding != null ? ` (${s.stepsBeforeLanding} + bordes + ${s.total - 1 - s.stepsBeforeLanding})` : ''}</b></div>
     <div class="stat"><span>Tinggi tiap anak tangga (optrede)</span><b>${fmtCm(s.rise)} cm</b></div>
     <div class="stat"><span>Dalam injakan (antrede)</span><b>${treads} cm</b></div>
     ${wcHtml}
@@ -122,6 +129,19 @@ export class Panel {
   private on(f: string, fn: (v: string, el: HTMLElement) => void) {
     this.handlers.set(f, fn);
   }
+  /** Tangga & lantai atas: tinggi naik yang pas sampai lantai atas + keterangan void di dak. */
+  private stairToUpper(f: Furniture): string {
+    const plan = this.store.plan;
+    const i = activeIndex(plan);
+    const up = plan.storeys[i + 1];
+    if (!up) return '<p class="hint">Tambah lantai di atas: dak di atas tangga otomatis dilubangi (void, atur di pilihan Void).</p>';
+    const rise = Math.round(up.elevation - plan.storeys[i].elevation - furnitureBase(plan, f));
+    if (Math.abs(rise - f.height) < 0.5)
+      return `<p class="hint">✓ Tangga sampai ke ${esc(up.name)}. Garis biru putus-putus = void (lubang dak); ukurannya diatur di pilihan <b>Void</b>.</p>`;
+    return `<p class="hint">⚠ Tinggi naik ${fmtCm(f.height)} cm, sedangkan lantai ke ${esc(up.name)} ${fmtCm(rise)} cm. Garis biru putus-putus = void (lubang dak), atur di pilihan <b>Void</b>.</p>
+      <button type="button" data-a="stairfit" data-v="${rise}">Samakan tinggi naik: ${fmtCm(rise)} cm</button>`;
+  }
+
   private click(a: string, fn: (v: string, el: HTMLElement) => void) {
     this.handlers.set(`click:${a}`, fn);
   }
@@ -306,7 +326,7 @@ export class Panel {
         <div class="bar"><i style="width:${pct}%"></i></div>
         <b>${done} dari ${total}</b> ruangan sudah diukur
       </div>
-      <div class="list">${rows || '<p class="hint">Belum ada ruangan. Gambar tembok, pakai <b>Ukur keliling</b>, atau muat denah lama dari menu <b>Data</b>.</p>'}</div>
+      <div class="list">${rows || '<p class="hint">Belum ada ruangan. Klik <b>Ruangan</b> di bilah alat untuk membuat ruangan dari ukuran, atau pakai <b>Tembok</b> / <b>Ukur keliling</b>.</p>'}</div>
       <details ${plan.furniture.length ? 'open' : ''}>
         <summary>Perabot (${plan.furniture.length})</summary>
         <div class="list">${furnRows || '<p class="hint">Belum ada. Pakai alat <b>Perabot</b> lalu ketuk denah.</p>'}</div>
@@ -887,10 +907,11 @@ export class Panel {
     }).join('');
     const presets = def.presets?.length
       ? `<div class="chips">${def.presets
-          .map((p, i) => `<button type="button" data-a="preset" data-v="${i}" class="${p.w === f.width && p.d === f.depth && (p.h == null || p.h === f.height) ? 'on' : ''}">${esc(p.label)}</button>`)
+          .map((p, i) => `<button type="button" data-a="preset" data-v="${i}" class="${p.w === f.width && p.d === f.depth && (p.h == null || p.h === f.height) && Object.entries(p.params ?? {}).every(([k, x]) => paramValue(f.type, f.params, k) === x) ? 'on' : ''}">${esc(p.label)}</button>`)
           .join('')}</div>`
       : '';
     const params = def.params
+      .filter((q) => paramVisible(f.type, f.params, q))
       .map((q) => {
         const v = paramValue(f.type, f.params, q.key);
         if (q.options)
@@ -933,7 +954,7 @@ export class Panel {
           <button type="button" data-a="rot" data-v="-90" aria-label="Putar 90° searah jarum jam">⟳ 90°</button>
         </div>
       </div>
-      ${f.type === 'tangga' ? stairHint(f) : ''}
+      ${f.type === 'tangga' ? stairHint(f) + this.stairToUpper(f) : ''}
       <p class="hint">${room ? `Di ${esc(room.name)}.` : 'Di luar ruangan.'} Lebar = sisi depan, dalam = depan ke belakang. Segitiga kecil menandai sisi depan. Tombol R memutar 90°.</p>
       ${
         PAINT_MAT[f.type]
@@ -993,18 +1014,33 @@ export class Panel {
       this.on(`p:${q.key}`, (v) => {
         const n = parseNum(v);
         if (n == null) return this.render();
+        // Void "atur sendiri": mulai dari kotak void otomatis supaya tinggal dikecilkan/digeser.
+        if (f.type === 'tangga' && q.key === 'void' && n === 2) {
+          const box = stairVoidBox({ ...f, params: { ...f.params, void: 0 } }, this.store.plan.settings.slabThickness);
+          if (box) {
+            const [x0, x1, y0, y1] = box; // bingkai lokal sebelum cermin, sama seperti void persegi
+            const rd = (x: number) => Math.round(x);
+            return upd({ params: { void: 2, voidW: rd(x1 - x0), voidD: rd(y1 - y0), voidX: rd((x0 + x1) / 2), voidY: rd(f.depth / 2 - y1) } });
+          }
+        }
+        // Spiral: tapak jadi bujur sangkar (diameter = sisi terpendek).
+        if (f.type === 'tangga' && q.key === 'bentuk' && n === 3 && f.width !== f.depth) {
+          const s = Math.min(f.width, f.depth);
+          return upd({ width: s, depth: s, params: { bentuk: 3 } });
+        }
         upd({ params: { [q.key]: n } });
       });
     }
     this.click('preset', (v) => {
       const p = def.presets![Number(v)];
-      upd({ width: p.w, depth: p.d, ...(p.h != null ? { height: p.h } : {}) });
+      upd({ width: p.w, depth: p.d, ...(p.h != null ? { height: p.h } : {}), ...(p.params ? { params: p.params } : {}) });
     });
     this.click('mirror', (v) => upd({ mirror: v === '1' }));
     this.click('rot', (v) => upd({ rotation: normAngle(f.rotation + Number(v)) }));
     this.on('fnotes', (v) => upd({ notes: v }));
     this.on('fcolor', (v) => upd({ color: v }));
     this.click('fcolorreset', () => this.commit((p) => void delete getFurniture(p, f.id)!.color));
+    this.click('stairfit', (v) => upd({ height: Number(v) }));
     this.click('dup', () => {
       const copy: Furniture = { ...JSON.parse(JSON.stringify(f)), id: newId('f'), x: f.x + 20, y: f.y - 20 };
       this.commit((p) => void p.furniture.push(copy));

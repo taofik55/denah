@@ -2,7 +2,7 @@
 // Dipasang di dalam <g transform="translate rotate scale(s,-s)">; garis memakai vector-effect non-scaling-stroke.
 import type { Furniture } from '../model/types';
 import { paramValue } from '../model/furniture';
-import { stairLayout, stairSteps, stairWc } from '../geometry/stairs';
+import { isSpiral, spiralLayout, spiralPath, stairLayout, stairSteps, stairWc } from '../geometry/stairs';
 
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
@@ -173,6 +173,28 @@ export function furnitureSymbol(f: Furniture): string {
       break;
     case 'tangga': {
       // Denah tangga: garis injakan, bordes, panah garis jalan (naik) dengan titik awal.
+      const head = (path: [number, number][]) => {
+        const [ax, ay] = path[path.length - 1];
+        const [bx, by] = path[path.length - 2];
+        const len = Math.hypot(ax - bx, ay - by) || 1;
+        const dx = (ax - bx) / len;
+        const dy = (ay - by) / len;
+        const hs = 9;
+        return `<polygon class="fu-walk-head" points="${n1(ax)},${n1(ay)} ${n1(ax - dx * hs - dy * hs * 0.6)},${n1(ay - dy * hs + dx * hs * 0.6)} ${n1(ax - dx * hs + dy * hs * 0.6)},${n1(ay - dy * hs - dx * hs * 0.6)}"/>`;
+      };
+      if (isSpiral(f)) {
+        const S = spiralLayout(f);
+        o.push(ell(0, 0, S.R, S.R, 'fu-body'));
+        for (const t of S.treads) o.push(line(S.r * Math.cos(t.a1), S.r * Math.sin(t.a1), S.R * Math.cos(t.a1), S.R * Math.sin(t.a1)));
+        o.push(line(S.r * Math.cos(S.treads[0].a0), S.r * Math.sin(S.treads[0].a0), S.R * Math.cos(S.treads[0].a0), S.R * Math.sin(S.treads[0].a0)));
+        o.push(ell(0, 0, S.r, S.r, 'fu-dark'));
+        const path = spiralPath(S);
+        o.push(`<polyline class="fu-walk" points="${path.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ')}"/>`);
+        const a = S.treads[0].a0 - S.step * 0.35;
+        o.push(ell(S.rw * Math.cos(a), S.rw * Math.sin(a), 4, 4, 'fu-walk-dot'), head(path));
+        const body = o.join('');
+        return f.mirror ? `<g transform="scale(-1,1)">${body}</g>` : body;
+      }
       const L = stairLayout(f);
       for (const fl of L.flights) o.push(rect(fl.x0, fl.y0, fl.x1, fl.y1));
       if (L.landing) o.push(rect(L.landing.x0, L.landing.y0, L.landing.x1, L.landing.y1, 'fu-dark'));
@@ -194,14 +216,7 @@ export function furnitureSymbol(f: Furniture): string {
       o.push(`<polyline class="fu-walk" points="${pth}"/>`);
       const [sx, sy] = L.path[0];
       o.push(ell(sx, sy + 6, 4, 4, 'fu-walk-dot'));
-      const [ax, ay] = L.path[L.path.length - 1];
-      const [bx, by] = L.path[L.path.length - 2];
-      const dx = Math.sign(ax - bx);
-      const dy = Math.sign(ay - by);
-      const hs = 9;
-      o.push(
-        `<polygon class="fu-walk-head" points="${n1(ax)},${n1(ay)} ${n1(ax - dx * hs - dy * hs * 0.6)},${n1(ay - dy * hs - dx * hs * 0.6)} ${n1(ax - dx * hs + dy * hs * 0.6)},${n1(ay - dy * hs + dx * hs * 0.6)}"/>`,
-      );
+      o.push(head(L.path));
       const body = o.join('');
       return f.mirror ? `<g transform="scale(-1,1)">${body}</g>` : body;
     }

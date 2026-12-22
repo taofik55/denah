@@ -166,13 +166,15 @@ export const FLOOR_ZONE_MATS: FurnMat[] = ['rumput', 'koral', 'kerikil', 'deck',
 /**
  * Potongan perabot dalam bingkai lokal (cm): x = lebar (−W/2..W/2), y = dalam (−D/2 depan .. D/2 belakang),
  * z dari dasar perabot. 'cyl' = silinder elips yang mengisi kotak [min, max], sumbunya z, y, atau x (roda).
+ * 'prism' = poligon cembung pts (x, y; berlawanan jarum jam) diekstrusi tegak dari min z ke max z (mis. injakan spiral).
  */
 export interface FurnPart {
-  shape: 'box' | 'cyl';
+  shape: 'box' | 'cyl' | 'prism';
   axis: 'z' | 'y' | 'x';
   min: [number, number, number];
   max: [number, number, number];
   mat: FurnMat;
+  pts?: [number, number][];
 }
 
 export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | 'height' | 'mirror' | 'params'>): FurnPart[] {
@@ -190,6 +192,12 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
   const B = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat) => put('box', 'z', x0, x1, y0, y1, z0, z1, mat);
   const C = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat, axis: 'z' | 'y' | 'x' = 'z') =>
     put('cyl', axis, x0, x1, y0, y1, z0, z1, mat);
+  const Pr = (pts: [number, number][], z0: number, z1: number, mat: FurnMat) => {
+    if (pts.length < 3 || z1 - z0 < 0.05) return;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    out.push({ shape: 'prism', axis: 'z', min: [Math.min(...xs), Math.min(...ys), z0], max: [Math.max(...xs), Math.max(...ys), z1], mat, pts: pts.map(([x, y]) => [x, y]) });
+  };
   const w2 = W / 2;
   const d2 = D / 2;
 
@@ -480,7 +488,7 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
       break;
     }
     case 'tangga':
-      stairParts(f, B);
+      stairParts(f, B, C, Pr);
       break;
     case 'mobil': {
       // Depan mobil di −y. Badan bawah + kabin kaca + atap, roda di luar badan, lampu.
@@ -684,6 +692,7 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
       const x1 = -p.min[0];
       p.min[0] = x0;
       p.max[0] = x1;
+      if (p.pts) p.pts = p.pts.map(([x, y]): [number, number] => [-x, y]).reverse();
     }
   }
   return out;

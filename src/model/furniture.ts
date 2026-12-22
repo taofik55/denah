@@ -10,6 +10,8 @@ export interface ParamDef {
   key: string;
   label: string;
   def: number;
+  /** Tampilkan di panel hanya bila parameter lain bernilai salah satu dari values (daftar = semua syarat). */
+  showIf?: ParamCond | ParamCond[];
   /** 'cm' = panjang (dikonversi ke meter saat ekspor), 'n' = jumlah, 'opt' = pilihan. */
   unit: 'cm' | 'n' | 'opt';
   min?: number;
@@ -17,11 +19,18 @@ export interface ParamDef {
   options?: ParamOption[];
 }
 
+export interface ParamCond {
+  key: string;
+  values: number[];
+}
+
 export interface FurniturePreset {
   label: string;
   w: number;
   d: number;
   h?: number;
+  /** Parameter yang ikut diset (mis. bentuk tangga). */
+  params?: Record<string, number>;
 }
 
 export interface FurnitureDef {
@@ -314,15 +323,19 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
           { v: 0, label: 'Lurus' },
           { v: 1, label: 'L (bordes di sudut)' },
           { v: 2, label: 'U (bordes di belakang)' },
+          { v: 3, label: 'Spiral (putar)' },
         ],
       },
-      { key: 'lebarTangga', label: 'Lebar jalur tangga (L/U)', def: 90, unit: 'cm', min: 30 },
-      { key: 'bordes', label: 'Anak tangga sebelum bordes (0 = otomatis)', def: 0, unit: 'n', min: 0, max: 40 },
+      { key: 'lebarTangga', label: 'Lebar jalur tangga (L/U)', def: 90, unit: 'cm', min: 30, showIf: { key: 'bentuk', values: [1, 2] } },
+      { key: 'bordes', label: 'Anak tangga sebelum bordes (0 = otomatis)', def: 0, unit: 'n', min: 0, max: 40, showIf: { key: 'bentuk', values: [1, 2] } },
+      { key: 'putaran', label: 'Sudut putar total (spiral)', def: 360, unit: 'n', min: 180, max: 720, showIf: { key: 'bentuk', values: [3] } },
+      { key: 'tiang', label: 'Diameter tiang tengah (spiral)', def: 14, unit: 'cm', min: 6, max: 60, showIf: { key: 'bentuk', values: [3] } },
       {
         key: 'massif',
         label: 'Badan',
         def: 1,
         unit: 'opt',
+        showIf: { key: 'bentuk', values: [0, 1, 2] },
         options: [
           { v: 1, label: 'Massif (beton di bawah)' },
           { v: 2, label: 'Melayang beton (kantilever, tertanam di dinding)' },
@@ -334,6 +347,7 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
         label: 'Kolong tangga',
         def: 0,
         unit: 'opt',
+        showIf: { key: 'bentuk', values: [0, 1, 2] },
         options: [
           { v: 0, label: 'Tertutup' },
           { v: 1, label: 'Kolong terbuka (gudang)' },
@@ -345,6 +359,10 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
         label: 'Kloset (WC kolong)',
         def: 0,
         unit: 'opt',
+        showIf: [
+          { key: 'kolong', values: [2] },
+          { key: 'bentuk', values: [0, 1, 2] },
+        ],
         options: [
           { v: 0, label: 'Kloset duduk' },
           { v: 1, label: 'Kloset jongkok' },
@@ -371,12 +389,31 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
           { v: 2, label: 'Dua sisi' },
         ],
       },
+      {
+        key: 'void',
+        label: 'Void (lubang dak di atas tangga)',
+        def: 0,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Otomatis (secukupnya untuk ruang kepala)' },
+          { v: 1, label: 'Seluruh tangga' },
+          { v: 2, label: 'Atur sendiri (persegi)' },
+          { v: 3, label: 'Tanpa void' },
+        ],
+      },
+      { key: 'ruangKepala', label: 'Ruang kepala minimal', def: 200, unit: 'cm', min: 0, max: 400, showIf: { key: 'void', values: [0] } },
+      { key: 'voidW', label: 'Lebar void (0 = selebar tangga)', def: 0, unit: 'cm', min: 0, max: 2000, showIf: { key: 'void', values: [2] } },
+      { key: 'voidD', label: 'Panjang void (0 = sedalam tangga)', def: 0, unit: 'cm', min: 0, max: 2000, showIf: { key: 'void', values: [2] } },
+      { key: 'voidX', label: 'Geser void ke kanan', def: 0, unit: 'cm', min: -2000, max: 2000, showIf: { key: 'void', values: [2] } },
+      { key: 'voidY', label: 'Geser void ke depan (dari sisi belakang)', def: 0, unit: 'cm', min: -2000, max: 2000, showIf: { key: 'void', values: [2] } },
     ],
     presets: [
       { label: '240×340', w: 240, d: 340 },
       { label: '200×300 (sempit)', w: 200, d: 300 },
       { label: '100×450 (lurus)', w: 100, d: 450 },
       { label: '200×300 (U)', w: 200, d: 300 },
+      { label: 'Spiral Ø160', w: 160, d: 160, params: { bentuk: 3 } },
+      { label: 'Spiral Ø200', w: 200, d: 200, params: { bentuk: 3 } },
     ],
     mirrorLabels: ['Belok kanan', 'Belok kiri'],
   },
@@ -610,6 +647,13 @@ export function paramValue(type: FurnitureType, params: Record<string, number>, 
   const v = params[key];
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   return FURNITURE[type].params.find((p) => p.key === key)?.def ?? 0;
+}
+
+/** Parameter tampil di panel? (semua syarat showIf terpenuhi) */
+export function paramVisible(type: FurnitureType, params: Record<string, number>, q: ParamDef): boolean {
+  if (!q.showIf) return true;
+  const conds = Array.isArray(q.showIf) ? q.showIf : [q.showIf];
+  return conds.every((c) => c.values.includes(Math.round(paramValue(type, params, c.key))));
 }
 
 /** Bersihkan nilai parameter sesuai definisinya (bulat untuk jumlah, batas min/max, pilihan valid). */

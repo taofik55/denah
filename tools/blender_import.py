@@ -155,6 +155,15 @@ def local_cyl(mn, mx, axis="z", seg=24):
     return pts, faces
 
 
+def local_prism(pts, z0, z1):
+    """Poligon cembung pts [(x, y)] berlawanan jarum jam diekstrusi tegak dari z0 ke z1 (mis. injakan spiral)."""
+    n = len(pts)
+    verts = [(x, y, z0) for x, y in pts] + [(x, y, z1) for x, y in pts]
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
+    faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return verts, faces
+
+
 def hex_rgba(key):
     """Kunci material "hex_rrggbb" (warna pilihan) -> RGBA 0..1; None bila bukan."""
     if not key.startswith("hex_") or len(key) != 10:
@@ -198,6 +207,39 @@ def prism(poly, z0, z1):
     pts = [(x, y, z0) for x, y in poly] + [(x, y, z1) for x, y in poly]
     faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
     faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return pts, faces
+
+
+def prism_holes(poly, holes, z0, z1):
+    """
+    Prisma berlubang (dak/lantai dengan void tangga). Tutup atas/bawah = satu ngon "keyhole": tiap lubang
+    disambung ke titik luar terdekat lewat celah selebar nol. Sisi luar & sisi lubang dibuat terpisah.
+    """
+    holes = [h for h in (holes or []) if len(h) >= 3]
+    if not holes:
+        return prism(poly, z0, z1)
+    ring = [tuple(p) for p in (poly if signed_area(poly) > 0 else list(reversed(poly)))]
+    hs = [[tuple(p) for p in (h if signed_area(h) < 0 else list(reversed(h)))] for h in holes]
+    for h in sorted(hs, key=lambda h: -max(p[0] for p in h)):
+        best = None
+        for j, hp in enumerate(h):
+            for k, op in enumerate(ring):
+                d = (hp[0] - op[0]) ** 2 + (hp[1] - op[1]) ** 2
+                if best is None or d < best[0]:
+                    best = (d, j, k)
+        _, j, k = best
+        ring = ring[:k + 1] + h[j:] + h[:j + 1] + ring[k:]
+    n = len(ring)
+    pts = [(x, y, z0) for x, y in ring] + [(x, y, z1) for x, y in ring]
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
+    # Sisi: tepi luar + tepi lubang (lewati tepi celah, yaitu tepi yang muncul dua kali bolak-balik).
+    edges = [(ring[i], ring[(i + 1) % n]) for i in range(n)]
+    seen = set(edges)
+    for i, (a, b) in enumerate(edges):
+        if a == b or (b, a) in seen:
+            continue
+        i2 = (i + 1) % n
+        faces.append((i, i2, n + i2, n + i))
     return pts, faces
 
 
@@ -363,7 +405,7 @@ def storey_geometry(data, include_slab=True, env=True):
         if len(poly) >= 3:
             z = r.get("floorLevel", 0.0)
             md = MeshData()
-            md.add(*prism([tuple(p) for p in poly], z - FLOOR_T, z))
+            md.add(*prism_holes([tuple(p) for p in poly], (r.get("derived") or {}).get("floorHoles"), z - FLOOR_T, z))
             objs.append({"name": "Lantai_" + r["name"], "collection": "Lantai",
                          "material": floor_material(r), "mesh": md,
                          "props": {"denah_id": r["id"], "nama": r["name"], "jenis": r.get("type", ""),
@@ -373,7 +415,7 @@ def storey_geometry(data, include_slab=True, env=True):
         top = r.get("floorLevel", 0.0) + r.get("ceilingHeight", default_h)
         if include_slab and len(center) >= 3 and roof == "dak":
             md = MeshData()
-            md.add(*prism([tuple(p) for p in center], top, top + slab_t))
+            md.add(*prism_holes([tuple(p) for p in center], (r.get("derived") or {}).get("slabHoles"), top, top + slab_t))
             objs.append({"name": "Dak_" + r["name"], "collection": "Struktur", "material": "slab", "mesh": md,
                          "props": {"denah_id": r["id"]}})
         if len(center) >= 3 and roof == "kanopi":
@@ -570,6 +612,8 @@ def storey_geometry(data, include_slab=True, env=True):
             mn, mx = p["min"], p["max"]
             if p.get("shape") == "cyl":
                 md.add(*local_cyl(mn, mx, p.get("axis", "z")), mat=part_material(p))
+            elif p.get("shape") == "prism" and p.get("pts"):
+                md.add(*local_prism(p["pts"], mn[2], mx[2]), mat=part_material(p))
             else:
                 md.add(*local_box(mn, mx), mat=part_material(p))
         if md.empty():

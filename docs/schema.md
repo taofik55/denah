@@ -103,6 +103,8 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 | `polygon` | [x, y][] | **hanya di ekspor**: sisi dalam (plester ke plester), berlawanan jarum jam |
 | `area` | number | **hanya di ekspor**: luas bersih (m²) |
 | `derived.centerPolygon` | [x, y][] | **hanya di ekspor**: poligon garis as (untuk dak) |
+| `derived.slabHoles` | [x, y][][] | **hanya di ekspor**, opsional: void tangga di dak (tapak tangga lantai ini, bila ada lantai di atasnya) |
+| `derived.floorHoles` | [x, y][][] | **hanya di ekspor**, opsional: void di lantai ruangan (tapak tangga lantai di bawahnya) |
 
 ## openings — pintu, jendela, bukaan
 
@@ -163,7 +165,7 @@ Parameter (`params`). Yang bersatuan panjang ikut dikonversi cm↔m; jumlah & pi
 | `closet_duduk` | `tinggiDuduk` |
 | `bak_mandi` | `tebal` (tebal dinding bak) |
 | `shower` | `kaca` (0/1 sekat kaca) |
-| `tangga` | `bentuk`: 0 = lurus, 1 = L (bordes di sudut, belok kanan; `mirror` = belok kiri), 2 = U; `lebarTangga` (lebar jalur L/U, panjang); `bordes` (anak tangga sebelum bordes, 0 = otomatis); `massif`: 1 = beton di bawah, 2 = melayang beton (kantilever: injakan beton ±14 cm tanpa penopang, masuk 5 cm ke dinding di sisi tembok), 0 = melayang (rangka besi); `bahan` injakan: 0 = keramik, 1 = kayu; `pegangan`: 0 / 1 = sisi terbuka / 2 = dua sisi; `kolong`: 0 = tertutup, 1 = kolong terbuka (bagian kedua L/U atau separuh atas tangga lurus jadi pelat bertingkat 15 cm, bordes jadi pelat), 2 = kolong jadi WC (dinding pembatas setinggi sisi bawah tangga, pintu, lantai keramik, kloset); `kloset`: 0 = duduk, 1 = jongkok. `width × depth` = tapak, `height` = tinggi naik. Jumlah anak tangga = round(height / 17,5), naik mulai dari sisi depan (−y) |
+| `tangga` | `bentuk`: 0 = lurus, 1 = L (bordes di sudut, belok kanan; `mirror` = belok kiri), 2 = U, 3 = spiral (diameter = min(width, depth), searah jarum jam; `mirror` = berlawanan); `putaran` (spiral: sudut putar total, derajat, bawaan 360); `tiang` (spiral: diameter tiang tengah, cm); `lebarTangga` (lebar jalur L/U, panjang); `bordes` (anak tangga sebelum bordes, 0 = otomatis); `massif`: 1 = beton di bawah, 2 = melayang beton (kantilever: injakan beton ±14 cm tanpa penopang, masuk 5 cm ke dinding di sisi tembok), 0 = melayang (rangka besi); `bahan` injakan: 0 = keramik, 1 = kayu; `pegangan`: 0 / 1 = sisi terbuka / 2 = dua sisi; `kolong`: 0 = tertutup, 1 = kolong terbuka (bagian kedua L/U atau separuh atas tangga lurus jadi pelat bertingkat 15 cm, bordes jadi pelat), 2 = kolong jadi WC (dinding pembatas setinggi sisi bawah tangga, pintu, lantai keramik, kloset); `kloset`: 0 = duduk, 1 = jongkok. `width × depth` = tapak, `height` = tinggi naik. Jumlah anak tangga = round(height / 17,5), naik mulai dari sisi depan (−y) |
 | `zona_lantai` | `bahan`: 0 = rumput sintetis, 1 = batu koral/sikat, 2 = kerikil, 3 = deck kayu, 4 = keramik/granit, 5 = karpet, 6 = batu alam. Lapisan tipis di lantai (tinggi bawaan 2 cm), mis. strip rumput 1 m di dapur |
 
 `derived` (ekspor saja):
@@ -171,7 +173,7 @@ Parameter (`params`). Yang bersatuan panjang ikut dikonversi cm↔m; jumlah & pi
 | Field | Arti |
 |---|---|
 | `base` | z dasar perabot = level lantai ruangan di titik tengahnya + `elevation` |
-| `parts` | potongan 3D di bingkai lokal: `{ shape: "box" \| "cyl", axis: "z" \| "y", min: [x,y,z], max: [x,y,z], material }`. `cyl` = silinder elips yang mengisi kotak min–max. Tampilan 3D app dan skrip Blender memakai potongan yang sama |
+| `parts` | potongan 3D di bingkai lokal: `{ shape: "box" \| "cyl" \| "prism", axis: "z" \| "y", min: [x,y,z], max: [x,y,z], material, pts? }`. `cyl` = silinder elips yang mengisi kotak min–max. `prism` = poligon cembung `pts: [[x,y], …]` (berlawanan jarum jam) diekstrusi dari `min[2]` ke `max[2]` (injakan tangga spiral). Tampilan 3D app dan skrip Blender memakai potongan yang sama |
 
 Posisi dunia sebuah titik lokal (lx, ly, lz): `x + lx·cos r − ly·sin r`, `y + lx·sin r + ly·cos r`, `base + lz` dengan r = rotasi.
 
