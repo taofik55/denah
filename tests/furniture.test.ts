@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPlan, sandboxPlan } from '../src/model/plan';
-import { FURNITURE, FURNITURE_TYPE_LIST } from '../src/model/furniture';
+import { FURNITURE, FURNITURE_TYPE_LIST, PAINT_MAT } from '../src/model/furniture';
 import { exportJSON, exportPlan, importJSON, migrate } from '../src/model/serialize';
 import { addRoomFromInnerPolygon } from '../src/geometry/edit';
 import { setOpeningStartFromA, wallEnds } from '../src/geometry/walls';
 import { addOpening, makeOpening } from '../src/geometry/openings';
-import { stairInfo, stairLayout, stairSteps } from '../src/geometry/stairs';
+import { stairInfo, stairLayout, stairSteps, stairWc } from '../src/geometry/stairs';
 import {
   furnitureBase,
   furnitureCorners,
@@ -29,6 +29,28 @@ function withLedge() {
   setOpeningStartFromA(plan, op, b.x > a.x ? 50 - a.x : a.x - 250);
   return plan;
 }
+
+describe('kendaraan & warna', () => {
+  it('mobil: roda bersumbu x, jenis pikap punya bak; warna menimpa cat & ikut ekspor', () => {
+    const car = makeFurniture('mobil', { x: 0, y: 0 }, { color: '#aa2233' });
+    const parts = furnitureParts(car);
+    expect(parts.filter((p) => p.shape === 'cyl' && p.axis === 'x').length).toBe(8); // 4 ban + 4 dop
+    expect(parts.some((p) => p.mat === 'cat')).toBe(true);
+    const pick = furnitureParts({ ...car, params: { jenis: 3 } });
+    expect(pick.length).toBeGreaterThan(parts.length);
+    const plan = room();
+    plan.furniture.push(car);
+    const ex = exportPlan(plan) as { furniture: { color?: string; derived: { parts: { material: string; color?: string }[] } }[] };
+    expect(ex.furniture[0].color).toBe('#aa2233');
+    const colored = ex.furniture[0].derived.parts.filter((p) => p.color);
+    expect(colored.length).toBeGreaterThan(0);
+    expect(colored.every((p) => p.material === 'cat')).toBe(true);
+    expect(importJSON(exportJSON(plan)).furniture[0].color).toBe('#aa2233');
+  });
+  it('setiap jenis punya bahan utama yang terdaftar', () => {
+    for (const t of FURNITURE_TYPE_LIST) expect(t in PAINT_MAT).toBe(true);
+  });
+});
 
 describe('tonjolan tembok sebagai penghalang perabot', () => {
   it('kasur didorong keluar sejauh tonjolan', () => {
@@ -94,6 +116,31 @@ describe('tangga', () => {
     // perabot biasa di tempat yang sama tetap didorong
     const k = makeFurniture('kotak', { x: 200, y: 150 }, { width: 100, depth: 300 });
     expect(snapFurnitureToWalls(plan, k, { x: 200, y: 140 }, 20, true).p.y).toBeCloseTo(161);
+  });
+  it('U dengan WC di kolong: ruang di bawah bagian kedua, pintu di depan, kloset di dalam', () => {
+    const t = makeFurniture('tangga', { x: 0, y: 0 }, { width: 220, depth: 340, params: { bentuk: 2, kolong: 2, pegangan: 0 } });
+    const wc = stairWc(t)!;
+    expect(wc).not.toBeNull();
+    // kolom kanan (bagian kedua), dari depan sampai bordes
+    expect(wc.x1).toBeCloseTo(110);
+    expect(wc.x0).toBeCloseTo(20);
+    expect(wc.y0).toBeCloseTo(-170);
+    expect(wc.door.edge.c).toBeCloseTo(-170);
+    expect(wc.headDoor).toBeGreaterThan(190);
+    expect(wc.headMin).toBeLessThan(wc.headDoor);
+    const parts = furnitureParts(t);
+    expect(parts.some((p) => p.mat === 'kayu')).toBe(true); // daun pintu
+    expect(parts.some((p) => p.mat === 'dalam')).toBe(true); // mangkuk kloset
+    // tidak ada beton massif yang menutup kolong WC: selain lantai/dinding pembatas/kloset, yang di atas WC mulai tinggi
+    const inside = parts.filter(
+      (p) => p.mat === 'putih' && p.max[2] > 90 && p.min[0] > wc.x0 + 8 && p.max[0] < wc.x1 - 8 && p.min[1] > wc.y0 + 8 && p.max[1] < wc.y1 - 8,
+    );
+    for (const p of inside) expect(p.min[2]).toBeGreaterThan(100);
+    // kloset jongkok juga bisa; L dan lurus juga punya WC
+    expect(stairWc({ ...t, params: { ...t.params, kloset: 1 } })!.closet.type).toBe('closet_jongkok');
+    expect(stairWc(makeFurniture('tangga', { x: 0, y: 0 }, { params: { bentuk: 1, kolong: 2 } }))).not.toBeNull();
+    expect(stairWc(makeFurniture('tangga', { x: 0, y: 0 }, { width: 100, depth: 450, params: { bentuk: 0, kolong: 2 } }))!.closet.rot).toBe(90);
+    expect(stairWc({ ...t, params: { ...t.params, kolong: 1 } })).toBeNull();
   });
   it('bordes manual, lurus, dan U', () => {
     const t = makeFurniture('tangga', { x: 0, y: 0 }, { params: { bentuk: 1, bordes: 5 } });
@@ -286,7 +333,7 @@ describe('perabot di ekspor / impor', () => {
 
   it('migrasi v1 → v2 dan jenis tidak dikenal jadi kotak', () => {
     const v1 = migrate({ schemaVersion: 1, unit: 'cm', nodes: [], walls: [], rooms: [], openings: [] });
-    expect(v1.schemaVersion).toBe(3);
+    expect(v1.schemaVersion).toBe(4);
     expect(v1.furniture).toEqual([]);
     const odd = migrate({ schemaVersion: 2, unit: 'cm', furniture: [{ id: 'x', type: 'piano', width: 150 }] });
     expect(odd.furniture[0].type).toBe('kotak');

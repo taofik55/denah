@@ -61,6 +61,10 @@ export interface Room {
   roof: RoofType;
   /** false = sisi segaris yang bersambung (mis. terpotong sambungan T) diukur sebagai satu sisi. */
   splitSides: boolean;
+  /** Lantai (kosong = warna bawaan jenis ruangan). */
+  floor?: FloorFinish;
+  /** Cat dinding sisi dalam ruangan (#rrggbb; kosong = putih tulang bawaan). */
+  wallColor?: string;
   measured: boolean;
   /** Diagonal hasil ukur (cm): [barat daya→timur laut, tenggara→barat laut]. */
   measuredDiagonals: [number | null, number | null] | null;
@@ -146,7 +150,40 @@ export type FurnitureType =
   | 'shower'
   | 'zona_lantai'
   | 'tangga'
+  | 'mobil'
+  | 'motor'
+  | 'sepeda'
+  | 'tanaman'
+  | 'pohon'
+  | 'ac'
+  | 'rak_sepatu'
+  | 'meja_rias'
+  | 'lemari_gantung'
+  | 'tandon'
+  | 'jemuran'
+  | 'meja_makan'
   | 'kotak';
+
+/** Bahan lantai ruangan. */
+export type FloorMaterial =
+  | 'keramik'
+  | 'granit'
+  | 'kayu'
+  | 'vinyl'
+  | 'beton'
+  | 'rumput'
+  | 'koral'
+  | 'paving'
+  | 'batu_alam'
+  | 'karpet'
+  | 'tanah';
+
+/** Penutup lantai ruangan: bahan, warna (#rrggbb), ukuran ubin/papan (cm). */
+export interface FloorFinish {
+  material: FloorMaterial;
+  color: string;
+  tile: number;
+}
 
 /**
  * Perabot. Bingkai lokal: x = lebar, y = dalam (sisi belakang di +y, menempel tembok), z = tinggi.
@@ -169,6 +206,8 @@ export interface Furniture {
   mirror: boolean;
   /** Parameter khusus per jenis (lihat katalog). */
   params: Record<string, number>;
+  /** Warna bagian utama (#rrggbb), mis. cat mobil, kain sofa; kosong = warna bawaan. */
+  color?: string;
   notes: string;
 }
 
@@ -183,6 +222,8 @@ export interface Settings {
   defaultCeilingHeight: number;
   slabThickness: number;
   defaultWallThickness: number;
+  /** Cat dinding luar (#rrggbb; kosong = bawaan). */
+  exteriorColor?: string;
 }
 
 export interface Meta {
@@ -210,6 +251,27 @@ export interface Road {
   level: number;
 }
 
+/** Isi satu lantai bangunan. */
+export interface StoreyData {
+  nodes: PlanNode[];
+  walls: Wall[];
+  rooms: Room[];
+  openings: Opening[];
+  furniture: Furniture[];
+}
+
+/**
+ * Lantai bangunan. Isi lantai yang AKTIF ada di Plan.nodes/walls/rooms/openings/furniture (dipakai semua alat);
+ * lantai lain menyimpan isinya di `data`.
+ */
+export interface Storey {
+  id: Id;
+  name: string;
+  /** Ketinggian lantai ini (cm) relatif lantai 1 (0). */
+  elevation: number;
+  data?: StoreyData;
+}
+
 export interface Plan {
   schemaVersion: number;
   unit: 'cm';
@@ -218,6 +280,10 @@ export interface Plan {
   lot: Lot;
   /** Jalan di depan kavling; null = tidak ditampilkan. */
   road: Road | null;
+  /** Lantai bangunan, urut dari bawah (index 0 = lantai 1). */
+  storeys: Storey[];
+  /** id lantai yang sedang aktif (isinya di field nodes/walls/… di bawah). */
+  activeStorey: Id;
   nodes: PlanNode[];
   walls: Wall[];
   rooms: Room[];

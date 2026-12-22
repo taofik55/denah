@@ -81,7 +81,7 @@ describe('ekspor → impor', () => {
       openings: [{ id: 'o1', wallId: 'w1', type: 'pintu', offset: 20, width: 80, sill: 0, head: 210, leaves: 1, swing: 'in' }],
     };
     const plan = migrate(old);
-    expect(plan.schemaVersion).toBe(3);
+    expect(plan.schemaVersion).toBe(4);
     expect(plan.furniture).toEqual([]);
     expect(plan.walls.every((w) => w.kind === 'wall')).toBe(true);
     expect(plan.openings[0].swing).toEqual({ side: 'left', hinge: 'A' });
@@ -129,6 +129,25 @@ describe('ekspor → impor', () => {
     expect(ex2.openings[0].transom).toEqual({ height: 0.3, kind: 'kaca' });
     expect(importJSON(exportJSON(back)).openings[0].transom).toEqual({ height: 30, kind: 'kaca' });
     expect(migrate({ ...v2, openings: [{ ...v2.openings[0], type: 'aneh' }] }).openings[0].type).toBe('pintu');
+  });
+
+  it('lantai, cat dinding dalam, dan cat luar ikut ekspor/impor (ubin dalam meter)', () => {
+    const plan = emptyPlan();
+    plan.lot = { polygon: [] };
+    addRoomFromInnerPolygon(plan, [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 300 }, { x: 0, y: 300 }], 10);
+    plan.rooms[0].floor = { material: 'granit', color: '#ccbbaa', tile: 60 };
+    plan.rooms[0].wallColor = '#88aacc';
+    plan.settings.exteriorColor = '#dd8844';
+    const ex = exportPlan(plan) as { rooms: { floor: { tile: number } }[]; settings: { exteriorColor: string } };
+    expect(ex.rooms[0].floor.tile).toBe(0.6);
+    expect(ex.settings.exteriorColor).toBe('#dd8844');
+    const back = importJSON(exportJSON(plan));
+    expect(back.rooms[0].floor).toEqual({ material: 'granit', color: '#ccbbaa', tile: 60 });
+    expect(back.rooms[0].wallColor).toBe('#88aacc');
+    expect(back.settings.exteriorColor).toBe('#dd8844');
+    // data rusak dibuang
+    const bad = migrate({ ...JSON.parse(exportJSON(plan)), settings: { exteriorColor: 'merah' } });
+    expect(bad.settings.exteriorColor).toBeUndefined();
   });
 
   it('menolak versi skema yang lebih baru', () => {

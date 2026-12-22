@@ -58,7 +58,13 @@ Contoh Room 2 (285 U/S × 270 B/T) hanya dengan angka: Ukur keliling → x = 160
 
 **Jalan (simulasi)**: panel Denah → *Jalan (simulasi)* → *+ Tampilkan jalan*. Pilih sisi kavling (barat/timur/utara/selatan; jalan ikut sejajar sisi yang miring), arah menurun, kemiringan dalam derajat atau persen, tinggi jalan di depan tengah kavling (relatif lantai), lebar jalan, dan bahu/selokan. Panel menghitung tinggi jalan di depan kedua ujung kavling. Di 2D: aspal, marka, panah turun, label beda tinggi; di 3D: aspal miring, marka, bahu, dan talud dari lantai kavling ke jalan. Ikut ekspor JSON & skrip Blender (koleksi *Lingkungan*).
 
-**Tangga**: alat Perabot → grup *Tangga*. Bentuk **Lurus / L (bordes di sudut) / U**, tapak (lebar × dalam), tinggi naik (lantai ke lantai atas), lebar jalur, jumlah anak tangga sebelum bordes (otomatis atau isi sendiri), badan **massif** / **melayang beton (kantilever, tertanam di dinding, tanpa penopang)** / **melayang rangka besi**, injakan keramik/kayu, pegangan tanpa/sisi terbuka/dua sisi, dan tombol cermin untuk belok kiri/kanan. Panel menghitung jumlah anak tangga, optrede, antrede, dan cek nyaman (2 × optrede + antrede ≈ 60–65 cm). Di denah: garis injakan, bordes, dan panah naik dari titik biru. Bawaan 240 × 340 cm untuk tinggi 300 cm (nyaman). Tangga tidak didorong tonjolan/ceruk tembok (boleh menembus, karena menempel/tertanam di dinding); perabot lain tetap didorong.
+**Lantai bertingkat**: tab **Lantai 1 / Lantai 2 / +** di toolbar. Semua alat (tembok, ukur, bukaan, perabot, tangga, lantai & cat) bekerja pada lantai yang sedang dipilih; pindah lantai bisa di-Undo. Tombol **+** menambah lantai di atas lantai teratas (ketinggian otomatis = plafon tertinggi + tebal dak) dan bisa langsung menyalin tembok lantai teratas sebagai awal. Di 2D tembok lantai di bawahnya tampil samar dan ujung-ujungnya jadi titik tempel. Di 3D lantai yang diedit dan semua lantai di bawahnya tampil bertumpuk (dak lantai bawah = lantai di atasnya); centang **Lantai atas** untuk ikut menampilkan lantai di atasnya. Nama, ketinggian, tambah/hapus lantai di panel Denah → *Lantai*. Kavling "ikuti bangunan" selalu memakai tapak lantai 1. Ekspor JSON & skrip Blender membawa semua lantai (objek lantai atas diberi awalan nama lantai).
+
+**Perabot tambahan**: kendaraan (**mobil** sedan/MPV/SUV/pikap dengan ukuran cepat, **motor** matic/bebek/sport, **sepeda**), set **meja makan** (jumlah kursi), **meja rias**, **rak sepatu**, **lemari gantung** dapur, **AC split**, **tanaman pot**, **pohon**, **tandon air** (dengan menara), **jemuran**. Semua bisa diatur ukurannya. Panel perabot punya **Warna** untuk bagian utama (cat mobil/motor, kain sofa, kayu lemari, pot tanaman, …), tombol *Warna bawaan* untuk kembali.
+
+**Lantai & cat**: di panel ruangan bagian *Lantai & cat* — pilih lantai **keramik, granit, kayu/parket, vinyl, acian/beton, rumput, batu koral, paving, batu alam, karpet, tanah**, atur warnanya dan ukuran ubin/papan (3D bertekstur: nat keramik, papan kayu, paving berselang, rumput, …; 2D diberi warna lantai). **Cat dinding dalam** per ruangan (sisi tembok yang menghadap ruangan itu), dan **cat dinding luar** di *Pengaturan*. Ekspor JSON membawa semuanya; skrip Blender memakai warna lantai & perabot (cat dinding per sisi belum).
+
+**Tangga**: alat Perabot → grup *Tangga*. Bentuk **Lurus / L (bordes di sudut) / U**, tapak (lebar × dalam), tinggi naik (lantai ke lantai atas), lebar jalur, jumlah anak tangga sebelum bordes (otomatis atau isi sendiri), badan **massif** / **melayang beton (kantilever, tertanam di dinding, tanpa penopang)** / **melayang rangka besi**, injakan keramik/kayu, pegangan tanpa/sisi terbuka/dua sisi, dan tombol cermin untuk belok kiri/kanan. Panel menghitung jumlah anak tangga, optrede, antrede, dan cek nyaman (2 × optrede + antrede ≈ 60–65 cm). Di denah: garis injakan, bordes, dan panah naik dari titik biru. Bawaan 240 × 340 cm untuk tinggi 300 cm (nyaman). **Kolong tangga**: *tertutup*, *terbuka* (gudang), atau **jadi WC** — WC dibuat di bawah bagian yang tinggi (U: kolom kedua dengan pintu di depan; L: baris kedua dengan pintu di sisi terbuka dekat ujung tinggi; lurus: separuh atas), lengkap dengan dinding pembatas, pintu, dan kloset duduk/jongkok. Panel menampilkan ukuran WC dan tinggi bebas di pintu/titik terendah (pintu idealnya ≥ 190 cm). Tangga tidak didorong tonjolan/ceruk tembok (boleh menembus, karena menempel/tertanam di dinding); perabot lain tetap didorong.
 
 **Salin & tempel**: pilih bukaan atau perabot lalu **Ctrl+C**, kemudian **Ctrl+V** dan ketuk tembok (bukaan) atau denah/lantai (perabot) tujuan — di 2D maupun 3D, bisa berkali-kali, Esc untuk selesai. Di 3D selama mode tempel, seret tetap memutar kamera. Di HP: tombol **Salin & tempel** di panel. Bukaan disalin beserta bukaan bertumpuk yang **menempel** tingginya (mis. ventilasi tepat di atas jendela, jarak ≤ 5 cm); lekukan tidak ikut dengan ukuran, ambang, dan jarak relatif yang sama; ditempel berpusat di titik ketuk dan otomatis digeser supaya tidak melewati ujung tembok. Salinan tersimpan di browser, jadi bisa ditempel di proyek lain.
 
@@ -81,6 +87,30 @@ Contoh Room 2 (285 U/S × 270 B/T) hanya dengan angka: Ukur keliling → x = 160
 **Data** (menu ☰): Ekspor JSON (unduh), Salin JSON (untuk HP yang susah mengunduh), Impor file / Tempel JSON (ke proyek yang sedang dibuka), **Muat denah lama (perkiraan)** (hanya di Tanjungsari), Kosongkan denah proyek ini, Proyek & sandbox. Undo/redo: Ctrl+Z / Ctrl+Y atau tombol ↶ ↷.
 
 > Data hanya tersimpan di browser yang dipakai. Ekspor JSON secara berkala sebagai cadangan, terutama sebelum membersihkan data browser.
+
+## Edit lewat Claude (MCP)
+
+Claude (Claude Code atau Claude Desktop) bisa membaca dan mengedit denah yang **sedang terbuka di browser**: membuat ruangan dari ukuran, mengubah panjang sisi, memasang bukaan/perabot/tangga, mengatur kavling & jalan, mengambil screenshot 2D/3D, dan Undo. Semua perubahan dijalankan oleh app (validasi sama, tampilan langsung berubah, bisa Ctrl+Z).
+
+```
+Claude ──stdio (MCP)──> mcp/server.mjs ──WebSocket ws://127.0.0.1:4180──> tab app Denah 3D
+```
+
+1. `npm install` (sekali).
+2. **Claude Code**: file `.mcp.json` di folder ini sudah mendaftarkan server `denah3d`. Buka Claude Code di folder ini dan setujui server-nya saat ditanya (atau cek dengan `/mcp`).
+   **Claude Desktop**: tambahkan ke `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`), lalu mulai ulang Claude Desktop:
+   ```json
+   { "mcpServers": { "denah3d": { "command": "node", "args": ["C:\\Kerja\\Pribadi\\denah\\mcp\\server.mjs"] } } }
+   ```
+3. Jalankan app (`npm run dev`) dan buka di browser, lalu menu **Data → Sambungkan ke Claude (MCP)** (atau buka dengan `?mcp=1`). Tanda **● Claude** muncul di toolbar saat tersambung; pilihan ini diingat di browser.
+4. Minta Claude, misalnya: *"Buat kamar 3 × 4 m di sebelah timur ruang tengah, pasang jendela 120 cm di tembok utaranya, lalu tunjukkan 3D-nya."*
+
+Tool yang tersedia: `status`, `get_plan`, `get_plan_json`, `get_catalog`, `screenshot`, `add_walls`, `add_room`, `update_wall`, `set_length`, `delete_wall`, `update_room`, `add_opening`, `update_opening`, `delete_opening`, `add_furniture`, `update_furniture`, `delete_furniture`, `set_lot`, `set_road`, `select`, `undo`, `redo`.
+
+Catatan:
+- Server hanya mendengar di `127.0.0.1` dan hanya menerima app dari `localhost`/`127.0.0.1`. Untuk app di GitHub Pages, izinkan origin-nya: set env `DENAH_MCP_ORIGINS=https://<user>.github.io` pada server (di `.mcp.json`/config Claude Desktop: `"env": { "DENAH_MCP_ORIGINS": "https://<user>.github.io" }`). Port bisa diganti dengan `DENAH_MCP_PORT`.
+- Bila beberapa tab tersambung, yang dipakai tab yang terakhir tersambung.
+- claude.ai versi web tidak bisa memakai server lokal ini; pakai Claude Code atau Claude Desktop.
 
 ## Ke Blender
 

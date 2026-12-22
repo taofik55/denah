@@ -10,16 +10,20 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sample": "vite-node scripts/export-sample.ts"
+    "sample": "vite-node scripts/export-sample.ts",
+    "mcp": "node mcp/server.mjs"
   },
   "dependencies": {
     "three": "0.170.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "18.19.64",
     "@types/three": "0.170.0",
     "typescript": "5.6.3",
     "vite": "5.4.11",
-    "vitest": "2.1.8"
+    "vitest": "2.1.8",
+    "ws": "8.23.4",
+    "zod": "4.6.7"
   }
 }

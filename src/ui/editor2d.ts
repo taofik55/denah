@@ -28,6 +28,7 @@ import { FURNITURE } from '../model/furniture';
 import { furnitureCorners, getFurniture, makeFurniture, snapFurnitureToWalls } from '../geometry/furniture';
 import { furnitureSymbol } from './furniture2d';
 import { gradePct, roadGeom } from '../geometry/road';
+import { activeIndex, storeyPlan } from '../model/storeys';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture' | 'paste';
 
@@ -515,12 +516,21 @@ export class Editor2D {
     return out;
   }
 
+  /** Isi lantai tepat di bawah lantai aktif (null bila lantai aktif paling bawah). */
+  private belowStorey(): Plan | null {
+    const plan = this.store.plan;
+    const i = activeIndex(plan);
+    return i > 0 ? storeyPlan(plan, i - 1) : null;
+  }
+
   private updateSnap(sp: V) {
     const raw = this.toWorld(sp.x, sp.y);
     this.cursor = raw;
     const plan = this.store.plan;
     if (this.tool === 'wall') {
-      this.snapped = snapPoint(plan, raw, this.snapOpts({ from: this.draw?.last ?? null }));
+      // Di lantai atas, ujung tembok lantai bawah ikut jadi titik tempel.
+      const below = this.belowStorey();
+      this.snapped = snapPoint(plan, raw, this.snapOpts({ from: this.draw?.last ?? null, extraPoints: below ? below.nodes : undefined }));
     } else if (this.tool === 'walk') {
       this.snapped = snapPoint(plan, raw, this.snapOpts({ angleMode: 0, extraPoints: this.walkSnapPoints(), grid: 1 }));
     } else {
@@ -873,9 +883,26 @@ export class Editor2D {
       const inner = roomInner.get(r.id)!;
       if (inner.length < 3) continue;
       const cls = `room t-${r.type}${r.measured ? ' measured' : ''}${sel?.kind === 'room' && sel.id === r.id ? ' sel' : ''}`;
-      out.push(`<polygon class="${cls}" data-kind="room" data-id="${r.id}" points="${pts(inner.map((p) => this.toScreen(p)))}"/>`);
+      // Lantai pilihan: warna bahannya (pilihan tetap tersorot lewat .sel).
+      const floorStyle = r.floor && !(sel?.kind === 'room' && sel.id === r.id) ? ` style="fill:${r.floor.color}"` : '';
+      out.push(`<polygon class="${cls}"${floorStyle} data-kind="room" data-id="${r.id}" points="${pts(inner.map((p) => this.toScreen(p)))}"/>`);
       // Kanopi bening: arsir miring tipis (tanda atap tembus cahaya).
       if (r.roof === 'kanopi') out.push(`<polygon class="roof-kanopi" points="${pts(inner.map((p) => this.toScreen(p)))}"/>`);
+    }
+
+    // Bayangan tembok lantai di bawahnya (acuan saat menggambar lantai atas).
+    const below = this.belowStorey();
+    if (below) {
+      const pos = new Map(below.nodes.map((n) => [n.id, n]));
+      for (const w of below.walls) {
+        if (w.kind === 'separator') continue;
+        const a = pos.get(w.nodeA);
+        const b = pos.get(w.nodeB);
+        if (!a || !b) continue;
+        const sa = this.toScreen(a);
+        const sb = this.toScreen(b);
+        out.push(`<line class="ghost-wall" x1="${sa.x}" y1="${sa.y}" x2="${sb.x}" y2="${sb.y}" stroke-width="${Math.max(2, w.thickness * this.s)}"/>`);
+      }
     }
 
     // Tembok
@@ -946,7 +973,7 @@ export class Editor2D {
       const c = this.toScreen(f);
       const isSel = sel?.kind === 'furniture' && sel.id === f.id;
       out.push(
-        `<g class="furn${isSel ? ' sel' : ''}" data-kind="furniture" data-id="${f.id}" ` +
+        `<g class="furn${isSel ? ' sel' : ''}" data-kind="furniture" data-id="${f.id}" ${f.color ? `style="--furn:${f.color}" ` : ''}` +
           `transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)}) rotate(${(-f.rotation).toFixed(2)}) scale(${this.s.toFixed(5)},${(-this.s).toFixed(5)})">` +
           furnitureSymbol(f) +
           `</g>`,

@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "unit": "m",
   "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Perabot: x,y = titik tengah, rotasi berlawanan jarum jam (derajat), sisi belakang di +y lokal.",
   "meta": {
     "name": "Rumah Tanjungsari",
-    "created": "2026-12-18T16:30:07.176Z",
-    "updated": "2026-12-18T16:30:07.176Z",
+    "created": "2026-12-21T09:04:34.670Z",
+    "updated": "2026-12-21T09:04:34.670Z",
     "notes": ""
   },
   "settings": {
@@ -33,33 +33,42 @@
       ]
     ]
   },
+  "road": null,
+  "activeStorey": "lt1",
+  "storeys": [
+    {
+      "id": "lt1",
+      "name": "Lantai 1",
+      "elevation": 0
+    }
+  ],
   "nodes": [
     {
-      "id": "n_6cly471z",
+      "id": "n_uavoyv1z",
       "x": 4.35,
       "y": 0.05
     },
     {
-      "id": "n_qundfu20",
+      "id": "n_ugri1e20",
       "x": 4.35,
       "y": 3
     },
     {
-      "id": "n_3zatz921",
+      "id": "n_g3j3m421",
       "x": 1.55,
       "y": 3
     },
     {
-      "id": "n_5gi44y22",
+      "id": "n_wb3hsl22",
       "x": 1.55,
       "y": 0.05
     }
   ],
   "walls": [
     {
-      "id": "w_nwmz4r23",
-      "nodeA": "n_6cly471z",
-      "nodeB": "n_qundfu20",
+      "id": "w_bo367i23",
+      "nodeA": "n_uavoyv1z",
+      "nodeB": "n_ugri1e20",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -93,9 +102,9 @@
       }
     },
     {
-      "id": "w_pe33e024",
-      "nodeA": "n_qundfu20",
-      "nodeB": "n_3zatz921",
+      "id": "w_w51zys24",
+      "nodeA": "n_ugri1e20",
+      "nodeB": "n_g3j3m421",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -135,9 +144,9 @@
       }
     },
     {
-      "id": "w_ujscjo25",
-      "nodeA": "n_3zatz921",
-      "nodeB": "n_5gi44y22",
+      "id": "w_qmj44c25",
+      "nodeA": "n_g3j3m421",
+      "nodeB": "n_wb3hsl22",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -177,9 +186,9 @@
       }
     },
     {
-      "id": "w_74012t26",
-      "nodeA": "n_5gi44y22",
-      "nodeB": "n_6cly471z",
+      "id": "w_hsmv2c26",
+      "nodeA": "n_wb3hsl22",
+      "nodeB": "n_uavoyv1z",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -221,14 +230,14 @@
   ],
   "rooms": [
     {
-      "id": "r_5fdw5t27",
+      "id": "r_18wg6x27",
       "name": "Room 2 (kamar depan)",
       "type": "kamar",
       "nodeIds": [
-        "n_6cly471z",
-        "n_qundfu20",
-        "n_3zatz921",
-        "n_5gi44y22"
+        "n_uavoyv1z",
+        "n_ugri1e20",
+        "n_g3j3m421",
+        "n_wb3hsl22"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -283,8 +292,8 @@
   ],
   "openings": [
     {
-      "id": "o_u29bip28",
-      "wallId": "w_nwmz4r23",
+      "id": "o_3c3c0o28",
+      "wallId": "w_bo367i23",
       "type": "pintu",
       "offsetFrom": "A",
       "offset": 1.025,
@@ -303,8 +312,8 @@
       }
     },
     {
-      "id": "o_arcdca29",
-      "wallId": "w_pe33e024",
+      "id": "o_9vaymm29",
+      "wallId": "w_w51zys24",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.85,
@@ -323,8 +332,8 @@
       }
     },
     {
-      "id": "o_aye0202a",
-      "wallId": "w_ujscjo25",
+      "id": "o_clg8ff2a",
+      "wallId": "w_qmj44c25",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.925,
@@ -343,8 +352,8 @@
       }
     },
     {
-      "id": "o_yxq0fy2b",
-      "wallId": "w_74012t26",
+      "id": "o_kbw14w2b",
+      "wallId": "w_hsmv2c26",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.85,
@@ -365,7 +374,7 @@
   ],
   "furniture": [
     {
-      "id": "f_7mqohz2c",
+      "id": "f_4o86vu2c",
       "type": "kasur",
       "name": "Kasur queen",
       "x": 3.5,
@@ -478,7 +487,7 @@
       }
     },
     {
-      "id": "f_65uvvi2d",
+      "id": "f_ehq3sd2d",
       "type": "lemari",
       "name": "Lemari",
       "x": 3.9,

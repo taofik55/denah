@@ -1,7 +1,8 @@
 // Ekspor/impor JSON (meter) + migrasi versi skema. Lihat docs/schema.md.
-import type { Furniture, Opening, Plan, Pt, Room, Wall } from './types';
-import { OPENING_TYPES, SCHEMA_VERSION, defaultLot, defaultRoof, emptyPlan, isRoofType } from './plan';
-import { FURNITURE, clampParam, isFurnitureType } from './furniture';
+import type { Furniture, Opening, Plan, Pt, Room, Storey, StoreyData, Wall } from './types';
+import { storeyPlan, switchStorey, withStorey } from './storeys';
+import { OPENING_TYPES, SCHEMA_VERSION, defaultLot, defaultRoof, emptyPlan, floorMaterialInfo, isFloorMaterial, isHexColor, isRoofType } from './plan';
+import { FURNITURE, PAINT_MAT, clampParam, isFurnitureType } from './furniture';
 import { furnitureBase, furnitureParts, normAngle } from '../geometry/furniture';
 import { round2 } from '../geometry/vec';
 import { roomCenterPolygon, roomInnerPolygon, syncRooms } from '../geometry/rooms';
@@ -29,7 +30,7 @@ function convertParams(f: Furniture, conv: Conv): Record<string, number> {
   return out;
 }
 
-/** Ubah semua besaran panjang dalam plan dengan fungsi f (cm↔m). Field turunan tidak disertakan. */
+/** Ubah semua besaran panjang dalam plan dengan fungsi f (cm↔m), termasuk isi lantai lain. Field turunan tidak disertakan. */
 function convertLengths(p: Plan, f: Conv): Plan {
   return {
     schemaVersion: p.schemaVersion,
@@ -39,10 +40,20 @@ function convertLengths(p: Plan, f: Conv): Plan {
       defaultCeilingHeight: f(p.settings.defaultCeilingHeight),
       slabThickness: f(p.settings.slabThickness),
       defaultWallThickness: f(p.settings.defaultWallThickness),
+      ...(p.settings.exteriorColor ? { exteriorColor: p.settings.exteriorColor } : {}),
     },
     lot: { polygon: p.lot.polygon.map(([x, y]) => [f(x), f(y)] as Pt), ...(p.lot.follow ? { follow: { margin: f(p.lot.follow.margin) } } : {}) },
     // slope (derajat) tidak dikonversi
     road: p.road ? { ...p.road, width: f(p.road.width), gap: f(p.road.gap), level: f(p.road.level) } : null,
+    storeys: p.storeys.map((st) => ({ id: st.id, name: st.name, elevation: f(st.elevation), ...(st.data ? { data: convertData(st.data, f) } : {}) })),
+    activeStorey: p.activeStorey,
+    ...convertData(p, f),
+  };
+}
+
+/** Isi satu lantai (nodes … furniture) dikonversi dengan f. */
+function convertData(p: StoreyData, f: Conv): StoreyData {
+  return {
     nodes: p.nodes.map((n) => ({ id: n.id, x: f(n.x), y: f(n.y) })),
     walls: p.walls.map((w) => ({
       id: w.id,
@@ -63,6 +74,8 @@ function convertLengths(p: Plan, f: Conv): Plan {
       ceilingHeight: f(r.ceilingHeight),
       roof: r.roof,
       splitSides: r.splitSides,
+      ...(r.floor ? { floor: { material: r.floor.material, color: r.floor.color, tile: f(r.floor.tile) } } : {}),
+      ...(r.wallColor ? { wallColor: r.wallColor } : {}),
       measured: r.measured,
       measuredDiagonals: r.measuredDiagonals
         ? (r.measuredDiagonals.map((d) => (d == null ? null : f(d))) as [number | null, number | null])
@@ -97,14 +110,16 @@ function convertLengths(p: Plan, f: Conv): Plan {
       elevation: f(q.elevation),
       mirror: q.mirror,
       params: convertParams(q, f),
+      ...(q.color ? { color: q.color } : {}),
       notes: q.notes,
     })),
   };
 }
 
-/** Bentuk JSON ekspor (meter) + field turunan untuk Blender. */
-export function exportPlan(plan: Plan): Record<string, unknown> {
-  const m = convertLengths(plan, toM) as unknown as Record<string, unknown> & {
+/** Isi satu lantai dalam meter + field turunan untuk Blender (plan = tampilan lantai itu). */
+function exportStorey(plan: Plan) {
+  const m = convertData(plan, toM) as unknown as {
+    nodes: unknown[];
     walls: (Wall & { derived?: unknown })[];
     rooms: (Room & Record<string, unknown>)[];
     openings: (Opening & { derived?: unknown })[];
@@ -121,18 +136,6 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
       pieces: L.pieces.map((p) => [toM(p.u0), toM(p.u1), toM(p.z0), toM(p.z1)]),
     };
   });
-  // Jalan: permukaan 3D siap pakai (meter) untuk Blender.
-  const rg = roadGeom(plan);
-  if (m.road && rg) {
-    const p3 = (p: { x: number; y: number; z: number }) => [toM(p.x), toM(p.y), toM(p.z)];
-    (m.road as unknown as Record<string, unknown>).derived = {
-      surface: rg.road.map(p3),
-      shoulder: rg.shoulder?.map(p3) ?? null,
-      talud: rg.talud?.map(p3) ?? null,
-      center: rg.center.map(p3),
-      edgeLevels: rg.edgeZ.map(toM),
-    };
-  }
   m.rooms.forEach((r, i) => {
     const src = plan.rooms[i];
     const inner = roomInnerPolygon(plan, src);
@@ -155,9 +158,35 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
         min: p.min.map(toM),
         max: p.max.map(toM),
         material: p.mat,
+        // Warna pilihan pada bahan utama (Blender membuat material dari warna ini).
+        ...(src.color && p.mat === PAINT_MAT[src.type] ? { color: src.color } : {}),
       })),
     };
   });
+  return { nodes: m.nodes, walls: m.walls, rooms: m.rooms, openings: m.openings, furniture: m.furniture };
+}
+
+/**
+ * Bentuk JSON ekspor (meter) + field turunan untuk Blender. Isi lantai 1 selalu di field atas;
+ * lantai lain di storeys[i] (nodes … furniture) beserta ketinggiannya.
+ */
+export function exportPlan(plan: Plan): Record<string, unknown> {
+  const p0 = JSON.parse(JSON.stringify(plan)) as Plan;
+  switchStorey(p0, p0.storeys[0].id);
+  const m = convertLengths(p0, toM);
+  // Jalan: permukaan 3D siap pakai (meter) untuk Blender.
+  const rg = roadGeom(p0);
+  if (m.road && rg) {
+    const p3 = (p: { x: number; y: number; z: number }) => [toM(p.x), toM(p.y), toM(p.z)];
+    (m.road as unknown as Record<string, unknown>).derived = {
+      surface: rg.road.map(p3),
+      shoulder: rg.shoulder?.map(p3) ?? null,
+      talud: rg.talud?.map(p3) ?? null,
+      center: rg.center.map(p3),
+      edgeLevels: rg.edgeZ.map(toM),
+    };
+  }
+  const ground = exportStorey(p0);
   return {
     schemaVersion: plan.schemaVersion,
     unit: 'm',
@@ -167,11 +196,9 @@ export function exportPlan(plan: Plan): Record<string, unknown> {
     settings: m.settings,
     lot: m.lot,
     road: m.road,
-    nodes: m.nodes,
-    walls: m.walls,
-    rooms: m.rooms,
-    openings: m.openings,
-    furniture: m.furniture,
+    activeStorey: plan.activeStorey,
+    storeys: p0.storeys.map((st, i) => ({ id: st.id, name: st.name, elevation: toM(st.elevation), ...(i > 0 ? exportStorey(storeyPlan(p0, i)) : {}) })),
+    ...ground,
   };
 }
 
@@ -202,13 +229,57 @@ const MIGRATIONS: Record<number, (d: Raw) => Raw> = {
     schemaVersion: 3,
     rooms: (d.rooms ?? []).map((r: Raw) => ({ roof: defaultRoof(r.type ?? 'kamar'), ...r })),
   }),
+  // v3 → v4: lantai bertingkat (data lama = lantai 1).
+  3: (d) => ({ ...d, schemaVersion: 4, storeys: [{ id: 'lt1', name: 'Lantai 1', elevation: 0 }], activeStorey: 'lt1' }),
 };
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 
-/** Lengkapi field yang hilang dan buang referensi rusak. Data dalam cm. */
+/** Lengkapi field yang hilang dan buang referensi rusak (satuan file, cm atau m). */
 function normalize(d: Raw): Plan {
+  const base = emptyPlan();
+  const settings = { ...base.settings, ...(d.settings ?? {}) };
+  if (!isHexColor(settings.exteriorColor)) delete settings.exteriorColor;
+  // Lantai: isi field atas milik lantai yang tidak membawa isi sendiri (lantai aktif / lantai 1 di file ekspor).
+  const rawStoreys: Raw[] = Array.isArray(d.storeys) && d.storeys.length ? d.storeys : [{ id: 'lt1', name: 'Lantai 1', elevation: 0 }];
+  const own = (s: Raw): Raw | null => (s.data && typeof s.data === 'object' ? s.data : Array.isArray(s.nodes) ? s : null);
+  let holder = rawStoreys.findIndex((s) => s.id === d.activeStorey && !own(s));
+  if (holder < 0) holder = rawStoreys.findIndex((s) => !own(s));
+  if (holder < 0) holder = 0;
+  const seen = new Set<string>();
+  const storeys: Storey[] = rawStoreys.map((s, i) => {
+    let id = str(s.id) || `lt${i + 1}`;
+    if (seen.has(id)) id = `${id}_${i}`;
+    seen.add(id);
+    const st: Storey = { id, name: str(s.name, `Lantai ${i + 1}`), elevation: num(s.elevation, 0) };
+    if (i !== holder) st.data = normData(own(s) ?? {}, settings);
+    return st;
+  });
+  const top = own(rawStoreys[holder]) ?? d;
+  const plan: Plan = {
+    schemaVersion: SCHEMA_VERSION,
+    unit: 'cm',
+    meta: { ...base.meta, ...(d.meta ?? {}) },
+    settings,
+    lot:
+      d.lot && Array.isArray(d.lot.polygon)
+        ? {
+            polygon: d.lot.polygon.map((p: number[]) => [num(p[0], 0), num(p[1], 0)] as Pt),
+            ...(d.lot.follow && typeof d.lot.follow === 'object' ? { follow: { margin: Math.max(0, num(d.lot.follow.margin, 0)) } } : {}),
+          }
+        : defaultLot(),
+    road: normRoad(d.road),
+    storeys,
+    activeStorey: storeys[holder].id,
+    ...normData(top, settings),
+  };
+  if (typeof d.activeStorey === 'string' && storeys.some((s) => s.id === d.activeStorey)) switchStorey(plan, d.activeStorey);
+  return plan;
+}
+
+/** Isi satu lantai: lengkapi field dan buang referensi rusak. */
+function normData(d: Raw, settings: Plan['settings']): StoreyData {
   const base = emptyPlan();
   const nodes = (Array.isArray(d.nodes) ? d.nodes : []).map((n: Raw) => ({ id: str(n.id), x: num(n.x, 0), y: num(n.y, 0) }));
   const nodeIds = new Set(nodes.map((n: { id: string }) => n.id));
@@ -232,20 +303,7 @@ function normalize(d: Raw): Plan {
       notes: str(w.notes),
     }));
   const wallIds = new Set(walls.map((w) => w.id));
-  const settings = { ...base.settings, ...(d.settings ?? {}) };
   return {
-    schemaVersion: SCHEMA_VERSION,
-    unit: 'cm',
-    meta: { ...base.meta, ...(d.meta ?? {}) },
-    settings,
-    lot:
-      d.lot && Array.isArray(d.lot.polygon)
-        ? {
-            polygon: d.lot.polygon.map((p: number[]) => [num(p[0], 0), num(p[1], 0)] as Pt),
-            ...(d.lot.follow && typeof d.lot.follow === 'object' ? { follow: { margin: Math.max(0, num(d.lot.follow.margin, 0)) } } : {}),
-          }
-        : defaultLot(),
-    road: normRoad(d.road),
     nodes,
     walls,
     rooms: (Array.isArray(d.rooms) ? d.rooms : []).map((r: Raw) => ({
@@ -257,6 +315,10 @@ function normalize(d: Raw): Plan {
       ceilingHeight: num(r.ceilingHeight, settings.defaultCeilingHeight),
       roof: isRoofType(r.roof) ? r.roof : defaultRoof(r.type ?? 'kamar'),
       splitSides: !!r.splitSides,
+      ...(r.floor && isFloorMaterial(r.floor.material)
+        ? { floor: { material: r.floor.material, color: isHexColor(r.floor.color) ? r.floor.color : floorMaterialInfo(r.floor.material).color, tile: num(r.floor.tile, NaN) } }
+        : {}),
+      ...(isHexColor(r.wallColor) ? { wallColor: r.wallColor } : {}),
       measured: !!r.measured,
       measuredDiagonals: Array.isArray(r.measuredDiagonals)
         ? [typeof r.measuredDiagonals[0] === 'number' ? r.measuredDiagonals[0] : null, typeof r.measuredDiagonals[1] === 'number' ? r.measuredDiagonals[1] : null]
@@ -331,6 +393,7 @@ function normFurniture(f: Raw): Furniture {
     elevation: Math.max(0, num(f.elevation, 0)),
     mirror: !!f.mirror,
     params,
+    ...(isHexColor(f.color) ? { color: f.color } : {}),
     notes: str(f.notes),
   };
 }
@@ -346,23 +409,32 @@ export function migrate(raw: unknown): Plan {
     v += 1;
   }
   const isMeter = d.unit === 'm';
-  // Field turunan tidak dipakai saat impor.
-  for (const w of d.walls ?? []) delete w.derived;
-  for (const o of d.openings ?? []) delete o.derived;
-  for (const f of d.furniture ?? []) delete f.derived;
+  // Field turunan tidak dipakai saat impor (lantai atas dan lantai di storeys[]).
+  const stripDerived = (x: Raw) => {
+    for (const w of x.walls ?? []) delete w.derived;
+    for (const o of x.openings ?? []) delete o.derived;
+    for (const f of x.furniture ?? []) delete f.derived;
+    for (const r of x.rooms ?? []) {
+      delete r.polygon;
+      delete r.area;
+      delete r.derived;
+    }
+  };
+  stripDerived(d);
+  for (const st of Array.isArray(d.storeys) ? d.storeys : []) stripDerived(st.data ?? st);
   if (d.road) delete d.road.derived;
-  for (const r of d.rooms ?? []) {
-    delete r.polygon;
-    delete r.area;
-    delete r.derived;
-  }
   let plan = normalize({ ...d, unit: 'cm' });
   if (isMeter) plan = { ...convertLengths(plan, toCm), unit: 'cm' };
-  // Kedalaman lekukan yang hilang/rusak: bawaan 5 cm (diisi setelah konversi satuan).
-  for (const o of plan.openings) if (o.recess && !(o.recess.depth > 0)) o.recess.depth = 5;
-  for (const w of plan.walls) if (w.fence && !(w.fence.plinth >= 0)) w.fence.plinth = 60;
+  // Nilai yang hilang/rusak diisi setelah konversi satuan, di setiap lantai.
   if (plan.road && !(plan.road.width > 0)) plan.road.width = 600;
-  syncRooms(plan);
+  plan.storeys.forEach((_, i) =>
+    withStorey(plan, i, (sp) => {
+      for (const o of sp.openings) if (o.recess && !(o.recess.depth > 0)) o.recess.depth = 5;
+      for (const w of sp.walls) if (w.fence && !(w.fence.plinth >= 0)) w.fence.plinth = 60;
+      for (const r of sp.rooms) if (r.floor && !(r.floor.tile >= 0)) r.floor.tile = floorMaterialInfo(r.floor.material).tile;
+      syncRooms(sp);
+    }),
+  );
   return plan;
 }
 

@@ -15,6 +15,7 @@
     <div id="app">
       <header class="toolbar">
         <button type="button" class="project-btn" data-action="projects" title="Ganti atau buat proyek"><span id="projectName">Rumah Tanjungsari</span> ▾</button>
+        <div class="seg storey-tabs" id="storeyTabs" role="tablist" aria-label="Lantai"></div>
         <div class="seg tools" role="group" aria-label="Alat">
           <button type="button" data-tool="select" title="Pilih & geser (V)">Pilih</button>
           <button type="button" data-tool="wall" title="Gambar tembok (T)">Tembok</button>
@@ -32,6 +33,7 @@
           <button type="button" data-view="both" class="wide-only">Berdampingan</button>
         </div>
         <span class="progress" id="progress" title="Ruangan yang sudah diukur"></span>
+        <span class="mcp-chip" id="mcpChip" hidden title="Sambungan ke Claude (MCP)"></span>
         <div class="menu-wrap">
           <button type="button" data-action="menu" aria-haspopup="true">☰ Data</button>
           <div class="menu" id="menu" hidden>
@@ -44,6 +46,8 @@
             <button type="button" data-action="fit">Paskan tampilan denah</button>
             <button type="button" data-action="new-plan">Kosongkan denah proyek ini</button>
             <button type="button" data-action="projects">Proyek & sandbox…</button>
+            <hr />
+            <button type="button" data-action="mcp" id="mcpToggle">Sambungkan ke Claude (MCP)</button>
             <hr />
             <button type="button" data-action="help">Petunjuk singkat</button>
           </div>

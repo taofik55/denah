@@ -615,6 +615,32 @@ summary {
 .wall {
   fill: var(--wall);
 }
+.storey-row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+.storey-row input[type='number'] {
+  width: 80px;
+}
+.storey-tabs button {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.mcp-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #ccc);
+  color: var(--muted);
+  cursor: default;
+  white-space: nowrap;
+}
+.mcp-chip.on {
+  color: #fff;
+  background: #c96442;
+  border-color: #c96442;
+}
 .road {
   fill: #5c5f64;
   fill-opacity: 0.75;
@@ -660,6 +686,12 @@ summary {
   paint-order: stroke;
   stroke: var(--canvas);
   stroke-width: 3px;
+}
+.ghost-wall {
+  stroke: var(--wall);
+  stroke-opacity: 0.18;
+  stroke-linecap: square;
+  pointer-events: none;
 }
 .fence {
   fill: var(--canvas);
@@ -1144,6 +1176,23 @@ button.icon {
 .fu-front {
   fill: var(--furn-line);
   opacity: 0.55;
+}
+.fu-leaf {
+  fill: #7cb36a;
+  fill-opacity: 0.75;
+  stroke: #4f8a3c;
+  stroke-width: 1;
+}
+.fu-wc {
+  fill: var(--glass);
+  fill-opacity: 0.5;
+  stroke: var(--glass-ink);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+.fu-wc-door {
+  stroke: var(--accent);
+  stroke-width: 3;
 }
 .fu-walk {
   fill: none;

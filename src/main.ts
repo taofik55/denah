@@ -14,6 +14,8 @@ import { View3D } from './ui/view3d';
 import { WalkPanel } from './ui/walkPanel';
 import { Panel, deleteSelection } from './ui/panel';
 import { esc, promptText, toast } from './ui/dialogs';
+import { MCP_KEY, McpBridge } from './mcp/bridge';
+import { activeStorey, addStorey, switchStorey } from './model/storeys';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -288,7 +290,38 @@ editor.onStateChange = () => {
   syncToolbar();
 };
 
+// ---------------------------------------------------------------- lantai
+
+function renderStoreyTabs() {
+  const plan = store.plan;
+  const el = $('#storeyTabs');
+  const html =
+    plan.storeys
+      .map((s) => `<button type="button" role="tab" data-storey="${s.id}" class="${s.id === plan.activeStorey ? 'on' : ''}" title="${esc(s.name)} · +${Math.round(s.elevation)} cm">${esc(s.name)}</button>`)
+      .join('') + '<button type="button" data-storey-add title="Tambah lantai di atas">+</button>';
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+$('#storeyTabs').addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!t) return;
+  if (t.dataset.storey) {
+    if (t.dataset.storey === store.plan.activeStorey) return;
+    if (editor.tool === 'wall') editor.finishDraw();
+    store.select(null);
+    store.commit((p) => switchStorey(p, t.dataset.storey!));
+    toast(`${activeStorey(store.plan).name} (+${Math.round(activeStorey(store.plan).elevation)} cm) sedang diedit.`, 'info');
+    return;
+  }
+  if (t.dataset.storeyAdd !== undefined) {
+    const copy = confirm('Salin denah tembok lantai teratas ke lantai baru?\n\nOK = salin tembok (lalu ubah seperlunya), Batal = lantai kosong.');
+    store.select(null);
+    store.commit((p) => switchStorey(p, addStorey(p, { copyWalls: copy })));
+    toast(`${activeStorey(store.plan).name} dibuat di +${Math.round(activeStorey(store.plan).elevation)} cm. Atur ketinggiannya di panel Denah → Lantai.`, 'ok', 5000);
+  }
+});
+
 function syncToolbar() {
+  renderStoreyTabs();
   document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === editor.tool));
   $<HTMLButtonElement>('[data-action="undo"]').disabled = !store.canUndo;
   $<HTMLButtonElement>('[data-action="redo"]').disabled = !store.canRedo;
@@ -333,7 +366,41 @@ function loadPlan(text: string) {
   }
 }
 
+// ---------------------------------------------------------------- Claude (MCP)
+
+const mcp = new McpBridge({
+  store,
+  editor,
+  view3d,
+  projectName: () => projects.get(projectId)?.name ?? 'Rumah Tanjungsari',
+  onStatus: (s) => {
+    const chip = $('#mcpChip');
+    chip.hidden = s === 'off';
+    chip.textContent = s === 'on' ? '● Claude' : '○ Claude…';
+    chip.classList.toggle('on', s === 'on');
+    chip.title = s === 'on' ? 'Claude (MCP) tersambung' : 'Menunggu server MCP (ws://127.0.0.1:4180)…';
+    $('#mcpToggle').textContent = s === 'off' ? 'Sambungkan ke Claude (MCP)' : 'Putuskan Claude (MCP)';
+  },
+});
+{
+  let on = new URLSearchParams(location.search).has('mcp');
+  try {
+    on = on || localStorage.getItem(MCP_KEY) === '1';
+  } catch {
+    /* simpanan terblokir */
+  }
+  if (on) mcp.setEnabled(true);
+}
+$('#mcpChip').addEventListener('click', () => {
+  if (mcp.status !== 'on') toast('Menunggu server MCP. Pastikan Claude Code/Desktop sudah memuat server "denah3d".', 'info', 5000);
+});
+
 const actions: Record<string, () => void | Promise<void>> = {
+  mcp: () => {
+    const on = !mcp.isEnabled;
+    mcp.setEnabled(on);
+    if (on) toast('Menyambung ke server MCP lokal (ws://127.0.0.1:4180)…', 'info');
+  },
   projects: () =>
     openProjectsDialog({
       list: () => projects.list(),
@@ -426,6 +493,7 @@ const actions: Record<string, () => void | Promise<void>> = {
         '• Perabot (P): pilih jenis, ketuk denah. Seret untuk memindah (menempel ke tembok), R = putar 90°. Ukuran & detail di panel.',
         '• Zona lantai (Perabot → Lantai & taman): rumput sintetis, koral, deck, dll. Mis. strip 1 m di dapur: dalam 100 cm, nempel tembok.',
         '• Jalan (simulasi): panel Denah → Jalan. Pilih sisi, arah turun, kemiringan (° atau %), tinggi jalan relatif lantai.',
+        '• Lantai 2: tab Lantai di toolbar (+ = tambah, bisa salin tembok). Alat bekerja di lantai aktif; 3D menumpuk lantai, centang Lantai atas untuk lantai di atasnya.',
         '• Tangga: Perabot → Tangga (lurus / L / U). Atur tapak, tinggi naik, lebar jalur, bordes, pegangan di panel; panel menghitung optrede & antrede.',
         '• Salin & tempel: pilih bukaan/perabot → Ctrl+C → Ctrl+V → ketuk tembok/denah tujuan (berkali-kali, Esc selesai). Jendela + ventilasi di atasnya ikut tersalin.',
         '• Pagar: di alat Tembok pilih Pagar, atau ubah tembok di panel (gaya besi / bata + besi / kayu, tinggi bawaan 150 cm). Bisa diberi gerbang lewat bukaan.',

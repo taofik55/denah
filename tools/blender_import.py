@@ -73,6 +73,10 @@ FURN_COLORS = {
     "kaca": (0xA9D4F0, 0.35),
     "air": (0x7FB8D8, 0.6),
     "layar": (0x15171A, 1.0),
+    "cat": (0x2F5D8A, 1.0),
+    "merah": (0xC0392B, 1.0),
+    "daun": (0x4F8A3C, 1.0),
+    "pot": (0xB5653D, 1.0),
     "rumput": (0x5F9E48, 1.0),
     "koral": (0xBDB6A6, 1.0),
     "kerikil": (0x9B978F, 1.0),
@@ -128,10 +132,15 @@ def local_box(mn, mx):
 
 
 def local_cyl(mn, mx, axis="z", seg=24):
-    """Silinder elips yang mengisi kotak [mn, mx]; sumbu 'z' (tegak) atau 'y' (ke arah dalam)."""
+    """Silinder elips yang mengisi kotak [mn, mx]; sumbu 'z' (tegak), 'y' (ke arah dalam) atau 'x' (melintang, roda)."""
     cx, cy, cz = ((mn[i] + mx[i]) / 2.0 for i in range(3))
     rx = (mx[0] - mn[0]) / 2.0
-    if axis == "y":
+    if axis == "x":
+        ry = (mx[1] - mn[1]) / 2.0
+        rz = (mx[2] - mn[2]) / 2.0
+        ring = [(cy + ry * math.cos(2 * math.pi * i / seg), cz + rz * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+        pts = [(mn[0], y, z) for y, z in ring] + [(mx[0], y, z) for y, z in ring]
+    elif axis == "y":
         rz = (mx[2] - mn[2]) / 2.0
         ring = [(cx + rx * math.cos(2 * math.pi * i / seg), cz + rz * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
         pts = [(x, mn[1], z) for x, z in ring] + [(x, mx[1], z) for x, z in ring]
@@ -144,6 +153,32 @@ def local_cyl(mn, mx, axis="z", seg=24):
     if axis == "y":  # arah normal dibalik supaya menghadap keluar
         faces = [tuple(reversed(f)) for f in faces]
     return pts, faces
+
+
+def hex_rgba(key):
+    """Kunci material "hex_rrggbb" (warna pilihan) -> RGBA 0..1; None bila bukan."""
+    if not key.startswith("hex_") or len(key) != 10:
+        return None
+    try:
+        n = int(key[4:], 16)
+    except ValueError:
+        return None
+    return (((n >> 16) & 255) / 255.0, ((n >> 8) & 255) / 255.0, (n & 255) / 255.0, 1.0)
+
+
+def color_key(color):
+    return "hex_" + color.lstrip("#").lower()
+
+
+def part_material(p):
+    """Material potongan perabot: warna pilihan bila ada, selain itu bahan katalog."""
+    return color_key(p["color"]) if p.get("color") else "furn_" + p.get("material", "kayu")
+
+
+def floor_material(r):
+    """Material lantai: warna bahan lantai pilihan, atau warna bawaan jenis ruangan."""
+    fl = r.get("floor")
+    return color_key(fl["color"]) if fl and fl.get("color") else "floor_" + r.get("type", "kamar")
 
 
 def signed_area(poly):
@@ -257,10 +292,34 @@ def plan_geometry(data, include_slab=True):
     """
     Ubah data JSON (meter) jadi daftar objek:
     [{"name", "collection", "material", "mesh": MeshData, "props": {...}}].
-    Tidak memakai bpy, jadi bisa dites di luar Blender.
+    Lantai 1 ada di field atas; lantai lain di data["storeys"][i] (nodes … furniture), dinaikkan setinggi
+    elevation-nya dan namanya diberi awalan nama lantai. Tidak memakai bpy, jadi bisa dites di luar Blender.
     """
     if data.get("unit", "m") != "m":
         raise ValueError("JSON harus hasil 'Ekspor JSON' (satuan meter), bukan data simpanan cm.")
+    objs = storey_geometry(data, include_slab, env=True)
+    for st in (data.get("storeys") or [])[1:]:
+        if not st.get("nodes"):
+            continue
+        sub = dict(data)
+        for k in ("nodes", "walls", "rooms", "openings", "furniture"):
+            sub[k] = st.get(k) or []
+        dz = st.get("elevation", 0.0)
+        prefix = "".join(ch if ch.isalnum() else "_" for ch in st.get("name", "Lantai")) + "_"
+        for o in storey_geometry(sub, include_slab, env=False):
+            o["name"] = prefix + o["name"]
+            o.setdefault("props", {})["lantai"] = st.get("name", "")
+            if "location" in o:
+                x, y, z = o["location"]
+                o["location"] = (x, y, z + dz)
+            else:
+                o["mesh"].verts = [(x, y, z + dz) for (x, y, z) in o["mesh"].verts]
+            objs.append(o)
+    return objs
+
+
+def storey_geometry(data, include_slab=True, env=True):
+    """Objek satu lantai (koordinat z relatif lantai itu). env=False: tanpa jalan/lingkungan."""
     nodes = {n["id"]: (n["x"], n["y"]) for n in data.get("nodes", [])}
     walls = {w["id"]: w for w in data.get("walls", [])}
     settings = data.get("settings", {})
@@ -306,7 +365,7 @@ def plan_geometry(data, include_slab=True):
             md = MeshData()
             md.add(*prism([tuple(p) for p in poly], z - FLOOR_T, z))
             objs.append({"name": "Lantai_" + r["name"], "collection": "Lantai",
-                         "material": "floor_" + r.get("type", "kamar"), "mesh": md,
+                         "material": floor_material(r), "mesh": md,
                          "props": {"denah_id": r["id"], "nama": r["name"], "jenis": r.get("type", ""),
                                    "luas_m2": r.get("area", 0.0), "sudah_diukur": bool(r.get("measured"))}})
         center = (r.get("derived") or {}).get("centerPolygon") or []
@@ -473,7 +532,7 @@ def plan_geometry(data, include_slab=True):
                              "material": mat, "mesh": md, "props": props})
 
     # Jalan (simulasi): aspal, bahu, talud, marka putus-putus — dari road.derived (meter).
-    rd = (data.get("road") or {}).get("derived") or {}
+    rd = ((data.get("road") or {}).get("derived") or {}) if env else {}
     for key, mat in (("surface", "road"), ("shoulder", "shoulder"), ("talud", "talud")):
         pts = rd.get(key)
         if pts and len(pts) == 4:
@@ -510,9 +569,9 @@ def plan_geometry(data, include_slab=True):
         for p in parts:
             mn, mx = p["min"], p["max"]
             if p.get("shape") == "cyl":
-                md.add(*local_cyl(mn, mx, p.get("axis", "z")), mat="furn_" + p.get("material", "kayu"))
+                md.add(*local_cyl(mn, mx, p.get("axis", "z")), mat=part_material(p))
             else:
-                md.add(*local_box(mn, mx), mat="furn_" + p.get("material", "kayu"))
+                md.add(*local_box(mn, mx), mat=part_material(p))
         if md.empty():
             continue
         objs.append({
@@ -545,7 +604,7 @@ def _material(bpy, prefix, key):
     m = bpy.data.materials.get(name)
     if m is None:
         m = bpy.data.materials.new(name)
-    rgba = COLORS.get(key, (0.8, 0.8, 0.8, 1.0))
+    rgba = COLORS.get(key) or hex_rgba(key) or (0.8, 0.8, 0.8, 1.0)
     m.diffuse_color = rgba
     try:  # warna render (Principled BSDF) bila material memakai node
         nt = getattr(m, "node_tree", None)

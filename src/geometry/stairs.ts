@@ -3,6 +3,7 @@
 // Naik dimulai dari sisi depan (−y). Bentuk L berbelok ke kanan (tombol cermin = belok kiri).
 import type { Furniture } from '../model/types';
 import { paramValue } from '../model/furniture';
+import { type FurnMat, furnitureParts } from './furniture';
 
 /** Masuknya injakan kantilever ke dalam dinding (cm). */
 const EMBED = 5;
@@ -198,7 +199,186 @@ export function stairInfo(f: StairSource): StairInfo {
   };
 }
 
-type Box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: 'putih' | 'keramik' | 'kayu' | 'logam' | 'gelap') => void;
+type Box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat) => void;
+
+/** Tebal pelat bawah anak tangga yang berkolong (cm). */
+const SLAB = 15;
+
+/** Anak tangga yang kolongnya dibuka (massif + kolong): bagian kedua (L/U) atau separuh atas (lurus). */
+function hollowStep(L: StairLayout, s: StairStep, H: number): boolean {
+  if (L.flights.length > 1) return s.flight === L.flights[L.flights.length - 1];
+  return s.z > H / 2;
+}
+
+/** Ketinggian sisi bawah tangga (cm) tepat di atas titik (x, y); H bila tidak tertutup tangga. */
+function soffitAt(f: StairSource, L: StairLayout, x: number, y: number): number {
+  const P = (k: string) => paramValue('tangga', f.params, k);
+  const body = Math.round(P('massif'));
+  const kolong = Math.round(P('kolong'));
+  const ld = L.landing;
+  if (ld && x >= ld.x0 - 1e-6 && x <= ld.x1 + 1e-6 && y >= ld.y0 - 1e-6 && y <= ld.y1 + 1e-6) {
+    if (body === 1 && kolong === 0) return 0;
+    return ld.z - (body === 0 ? 12 : 16);
+  }
+  for (const s of stairSteps(L)) {
+    if (x < s.x0 - 1e-6 || x > s.x1 + 1e-6 || y < s.y0 - 1e-6 || y > s.y1 + 1e-6) continue;
+    if (body === 1) return kolong > 0 && hollowStep(L, s, f.height) ? Math.max(0, s.z - L.rise - SLAB) : 0;
+    return s.z - (body === 2 ? 14 : 4);
+  }
+  return f.height;
+}
+
+interface WcEdge {
+  /** Sumbu sepanjang tepi dan koordinat tetapnya. */
+  along: 'x' | 'y';
+  c: number;
+  from: number;
+  to: number;
+  /** Arah masuk ke dalam WC (+1/−1 pada sumbu tegak lurus tepi). */
+  inward: 1 | -1;
+  door?: boolean;
+}
+
+export interface StairWc {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  edges: WcEdge[];
+  /** Pintu di tepi edges[i].door: rentang sepanjang tepi. */
+  door: { edge: WcEdge; from: number; to: number; head: number };
+  /** Tinggi bebas di bawah tangga: di pintu dan titik terendah di dalam WC. */
+  headDoor: number;
+  headMin: number;
+  closet: { x: number; y: number; rot: 0 | 90; type: 'closet_duduk' | 'closet_jongkok' };
+}
+
+/** WC di kolong tangga (parameter kolong = 2): ruang di bawah bagian yang tinggi, dinding pembatas, pintu, kloset. */
+export function stairWc(f: StairSource): StairWc | null {
+  const P = (k: string) => paramValue('tangga', f.params, k);
+  if (Math.round(P('kolong')) !== 2) return null;
+  const L = stairLayout(f);
+  const w2 = f.width / 2;
+  const d2 = f.depth / 2;
+  const closetType: 'closet_duduk' | 'closet_jongkok' = P('kloset') === 1 ? 'closet_jongkok' : 'closet_duduk';
+  let x0: number, x1: number, y0: number, y1: number;
+  let edges: WcEdge[];
+  if (L.shape === 2) {
+    // U: di bawah bagian kedua (kolom kanan), pintu di depan (bagian paling tinggi).
+    const f2 = L.flights[1];
+    [x0, x1, y0, y1] = [f2.x0, f2.x1, f2.y0, f2.y1];
+    edges = [
+      { along: 'y', c: x0, from: y0, to: y1, inward: 1 },
+      { along: 'x', c: y0, from: x0, to: x1, inward: 1, door: true },
+      { along: 'x', c: y1, from: x0, to: x1, inward: -1 },
+    ];
+  } else if (L.shape === 1) {
+    // L: di bawah bagian kedua (baris belakang), pintu di sisi terbuka dekat ujung tinggi.
+    const f2 = L.flights[1];
+    [x0, x1, y0, y1] = [f2.x0, f2.x1, f2.y0, f2.y1];
+    edges = [
+      { along: 'x', c: y0, from: x0, to: x1, inward: 1, door: true },
+      { along: 'y', c: x0, from: y0, to: y1, inward: 1 },
+      { along: 'y', c: x1, from: y0, to: y1, inward: -1 },
+    ];
+  } else {
+    // Lurus: separuh atas, pintu di sisi terbuka (+x) dekat ujung tinggi.
+    const first = stairSteps(L).find((s) => s.z > f.height / 2);
+    if (!first) return null;
+    [x0, x1, y0, y1] = [-w2, w2, first.y0, d2];
+    edges = [
+      { along: 'y', c: x1, from: y0, to: y1, inward: -1, door: true },
+      { along: 'x', c: y0, from: x0, to: x1, inward: 1 },
+      { along: 'x', c: y1, from: x0, to: x1, inward: -1 },
+    ];
+  }
+  const de = edges.find((e) => e.door)!;
+  const len = de.to - de.from;
+  const dw = Math.min(70, len - 20);
+  if (dw < 40 || x1 - x0 < 60 || y1 - y0 < 60) return null;
+  // Pintu di tengah tepi (U) atau dekat ujung yang tinggi (L, lurus).
+  const nearHigh = L.shape !== 2;
+  const dFrom = nearHigh ? de.to - 15 - dw : de.from + (len - dw) / 2;
+  const at = (e: WcEdge, t: number, inset: number) => (e.along === 'x' ? { x: t, y: e.c + e.inward * inset } : { x: e.c + e.inward * inset, y: t });
+  const dm = at(de, dFrom + dw / 2, 10);
+  const headDoor = soffitAt(f, L, dm.x, dm.y);
+  // Titik terendah: pusat tiap anak tangga/bordes yang menaungi WC.
+  let headMin = headDoor;
+  const N = 12;
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++) {
+      const x = x0 + 8 + ((x1 - x0 - 16) * i) / N;
+      const y = y0 + 8 + ((y1 - y0 - 16) * j) / N;
+      headMin = Math.min(headMin, soffitAt(f, L, x, y));
+    }
+  const cd = FURNITURE_DIMS[closetType];
+  const closet =
+    L.shape === 0
+      ? { x: x0 + 7 + cd.d / 2 + 2, y: y0 + 7 + cd.w / 2 + 12, rot: 90 as const, type: closetType }
+      : L.shape === 1
+        ? { x: x0 + 7 + cd.w / 2 + 12, y: y1 - cd.d / 2 - 2, rot: 0 as const, type: closetType }
+        : { x: (x0 + x1) / 2, y: y1 - 7 - cd.d / 2 - 2, rot: 0 as const, type: closetType };
+  return {
+    x0,
+    x1,
+    y0,
+    y1,
+    edges,
+    door: { edge: de, from: dFrom, to: dFrom + dw, head: Math.max(0, Math.min(200, headDoor - 5)) },
+    headDoor,
+    headMin,
+    closet,
+  };
+}
+
+const FURNITURE_DIMS = {
+  closet_duduk: { w: 38, d: 65, h: 75 },
+  closet_jongkok: { w: 42, d: 52, h: 18 },
+} as const;
+
+/** Potongan WC kolong: dinding pembatas setinggi sisi bawah tangga, ambang & daun pintu, lantai keramik, kloset. */
+function wcParts(f: StairSource, L: StairLayout, wc: StairWc, B: Box): void {
+  const T = 7;
+  B(wc.x0, wc.x1, wc.y0, wc.y1, 0, 1, 'keramik');
+  for (const e of wc.edges) {
+    // Titik pecah: batas anak tangga/bordes sepanjang tepi, plus tepi pintu.
+    const cuts = new Set([e.from, e.to]);
+    for (const s of stairSteps(L)) for (const v of e.along === 'x' ? [s.x0, s.x1] : [s.y0, s.y1]) if (v > e.from && v < e.to) cuts.add(v);
+    if (L.landing) for (const v of e.along === 'x' ? [L.landing.x0, L.landing.x1] : [L.landing.y0, L.landing.y1]) if (v > e.from && v < e.to) cuts.add(v);
+    const isDoor = e === wc.door.edge;
+    if (isDoor) [wc.door.from, wc.door.to].forEach((v) => cuts.add(v));
+    const ts = [...cuts].sort((a, b) => a - b);
+    const box = (t0: number, t1: number, z0: number, z1: number, inset0: number, inset1: number, mat: FurnMat) => {
+      if (z1 - z0 < 0.5 || t1 - t0 < 0.5) return;
+      const a = e.c + e.inward * inset0;
+      const b = e.c + e.inward * inset1;
+      if (e.along === 'x') B(t0, t1, Math.min(a, b), Math.max(a, b), z0, z1, mat);
+      else B(Math.min(a, b), Math.max(a, b), t0, t1, z0, z1, mat);
+    };
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const t0 = ts[i];
+      const t1 = ts[i + 1];
+      const m = e.along === 'x' ? { x: (t0 + t1) / 2, y: e.c + e.inward * 3 } : { x: e.c + e.inward * 3, y: (t0 + t1) / 2 };
+      const top = soffitAt(f, L, m.x, m.y);
+      const inDoor = isDoor && t0 >= wc.door.from - 1e-6 && t1 <= wc.door.to + 1e-6;
+      if (inDoor) {
+        box(t0, t1, wc.door.head, top, 0, T, 'putih'); // ambang atas
+        box(t0, t1, 0, wc.door.head, 2, 5, 'kayu'); // daun pintu (tertutup)
+      } else box(t0, t1, 0, top, 0, T, 'putih');
+    }
+  }
+  // Kloset (potongan perabot yang sama dengan katalog), diputar 0/90°.
+  const cd = FURNITURE_DIMS[wc.closet.type];
+  const parts = furnitureParts({ type: wc.closet.type, width: cd.w, depth: cd.d, height: cd.h, mirror: false, params: {} });
+  for (const p of parts) {
+    let [ax, ay] = [p.min[0], p.min[1]];
+    let [bx, by] = [p.max[0], p.max[1]];
+    if (wc.closet.rot === 90) [ax, ay, bx, by] = [-by, ax, -ay, bx]; // (x, y) → (−y, x)
+    B(wc.closet.x + ax, wc.closet.x + bx, wc.closet.y + ay, wc.closet.y + by, p.min[2] + 1, p.max[2] + 1, p.mat);
+  }
+}
+
+/** Potongan 3D tangga (box saja). */
 
 /** Potongan 3D tangga (box saja). */
 export function stairParts(f: StairSource, B: Box): void {
@@ -211,9 +391,12 @@ export function stairParts(f: StairSource, B: Box): void {
   const rails = Math.round(P('pegangan'));
   const T = 4; // tebal injakan
   const steps = stairSteps(L);
+  const kolong = Math.round(P('kolong'));
   for (const s of steps) {
     if (massive) {
-      B(s.x0, s.x1, s.y0, s.y1, 0, s.z - 2, 'putih');
+      // Kolong: bagian atas jadi pelat bertingkat setebal SLAB, ruang di bawahnya kosong.
+      const z0 = kolong > 0 && hollowStep(L, s, f.height) ? Math.max(0, s.z - L.rise - SLAB) : 0;
+      B(s.x0, s.x1, s.y0, s.y1, z0, s.z - 2, 'putih');
       B(s.x0, s.x1, s.y0, s.y1, s.z - 2, s.z, finish);
     } else if (cantilever) {
       // Injakan beton tebal tanpa penopang; ujungnya masuk ke dinding di sisi tembok.
@@ -242,7 +425,7 @@ export function stairParts(f: StairSource, B: Box): void {
   const ld = L.landing;
   if (ld) {
     if (massive) {
-      B(ld.x0, ld.x1, ld.y0, ld.y1, 0, ld.z - 2, 'putih');
+      B(ld.x0, ld.x1, ld.y0, ld.y1, kolong > 0 ? ld.z - 16 : 0, ld.z - 2, 'putih');
       B(ld.x0, ld.x1, ld.y0, ld.y1, ld.z - 2, ld.z, finish);
     } else if (cantilever) {
       // Pelat bordes beton tertanam di dinding (sisi tembok bordes), tanpa tiang.
@@ -264,6 +447,8 @@ export function stairParts(f: StairSource, B: Box): void {
         B(x - 4, x + 4, y - 4, y + 4, 0, ld.z - 12, 'gelap');
     }
   }
+  const wc = stairWc(f);
+  if (wc) wcParts(f, L, wc, B);
   if (rails <= 0) return;
   // Pegangan: tiang tiap anak tangga + pegangan bertingkat 90 cm di atas injakan.
   const RH = 90;

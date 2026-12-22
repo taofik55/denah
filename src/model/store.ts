@@ -46,6 +46,11 @@ export class Store {
     for (const fn of this.listeners) fn(reason);
   }
 
+  /** Sedang ada perubahan sementara (seret)? */
+  get busy() {
+    return this.transient != null;
+  }
+
   get canUndo() {
     return this.past.length > 0;
   }

@@ -1,10 +1,18 @@
 // Panel properti: ringkasan denah, ruangan, tembok, titik, bukaan.
-import type { Compass, FenceStyle, Furniture, FurnitureType, Opening, OpeningType, Plan, Road, RoofType, Room, RoomType, Wall } from '../model/types';
+import type { Compass, FenceStyle, FloorMaterial, Furniture, FurnitureType, Opening, OpeningType, Plan, Road, RoofType, Room, RoomType, Wall } from '../model/types';
 import { alongOptions, defaultRoad, gradePct, roadGeom } from '../geometry/road';
 import type { ProjectKind } from '../model/projects';
-import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, paramValue } from '../model/furniture';
+import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, PAINT_MAT, paramValue } from '../model/furniture';
 import { defaultFurnitureName, getFurniture, normAngle, updateFurniture } from '../geometry/furniture';
-import { stairInfo } from '../geometry/stairs';
+import { stairInfo, stairWc } from '../geometry/stairs';
+import { activeStorey, addStorey, deleteStorey, switchStorey } from '../model/storeys';
+import { FURN_COLORS } from './view3d';
+
+/** Warna bawaan bahan perabot sebagai #rrggbb (untuk pemilih warna). */
+function matHex(mat: string): string {
+  const c = (FURN_COLORS as Record<string, [number, number?]>)[mat]?.[0] ?? 0x888888;
+  return `#${c.toString(16).padStart(6, '0')}`;
+}
 
 /** Ringkasan hitungan tangga: jumlah anak tangga, optrede, antrede, dan cek kenyamanan. */
 function stairHint(f: Furniture): string {
@@ -12,16 +20,27 @@ function stairHint(f: Furniture): string {
   const c = s.comfort;
   const ok = c >= 58 && c <= 66 && s.rise <= 20 && Math.min(...s.treads) >= 22;
   const treads = [...new Set(s.treads.map((t) => fmtCm(t)))].join(' / ');
+  const wc = stairWc(f);
+  const wcHtml = wc
+    ? `<div class="stat"><span>WC kolong</span><b>${fmtCm(wc.x1 - wc.x0)} × ${fmtCm(wc.y1 - wc.y0)} cm</b></div>
+       <div class="stat"><span>Tinggi bebas di pintu / terendah</span><b>${fmtCm(wc.headDoor)} / ${fmtCm(wc.headMin)} cm</b></div>
+       <p class="hint">${wc.headDoor >= 190 ? '✓' : '⚠'} Pintu WC idealnya ≥ 190 cm (daun pintu ${fmtCm(wc.door.head)} cm). ${
+         wc.headMin < 120 ? 'Bagian terendah cukup untuk kloset/rak saja. ' : ''
+       }Naikkan jumlah anak tangga sebelum bordes atau tinggi naik supaya kolong lebih tinggi.</p>`
+    : Math.round(paramValue('tangga', f.params, 'kolong')) === 2
+      ? '<p class="hint">⚠ Kolong terlalu sempit untuk WC (min ±60 × 60 cm, pintu ≥ 40 cm). Perbesar tapak atau lebar jalur.</p>'
+      : '';
   return `<div class="stat"><span>Anak tangga</span><b>${s.total}${s.stepsBeforeLanding != null ? ` (${s.stepsBeforeLanding} + bordes + ${s.total - 1 - s.stepsBeforeLanding})` : ''}</b></div>
     <div class="stat"><span>Tinggi tiap anak tangga (optrede)</span><b>${fmtCm(s.rise)} cm</b></div>
     <div class="stat"><span>Dalam injakan (antrede)</span><b>${treads} cm</b></div>
+    ${wcHtml}
     <p class="hint">${ok ? '✓ Nyaman' : '⚠ Kurang nyaman'}: 2 × optrede + antrede = ${fmtCm(c)} cm (ideal 60–65, optrede ≤ 20, antrede ≥ 22).
     Tinggi perabot = tinggi naik (lantai ke lantai atas). Naik dimulai dari titik biru di sisi depan, panah = arah naik. Perbesar tapak atau ubah bordes bila kurang nyaman.</p>`;
 }
 import type { Store } from '../model/store';
 import type { Editor2D } from './editor2d';
 import type { WalkPanel } from './walkPanel';
-import { DEFAULT_FENCE, FENCE_HEIGHT, FENCE_STYLES, OPENING_TYPES, OPENING_TYPE_LIST, ROOF_TYPES, ROOM_TYPES, defaultRoof, fmtArea, fmtCm } from '../model/plan';
+import { DEFAULT_FENCE, DEFAULT_WALL_COLOR, FENCE_HEIGHT, FENCE_STYLES, FLOOR_MATERIALS, OPENING_TYPES, OPENING_TYPE_LIST, ROOF_TYPES, ROOM_TYPES, defaultRoof, floorMaterialInfo, fmtArea, fmtCm } from '../model/plan';
 import { V, left, lerp, norm, round2, sub } from '../geometry/vec';
 import { perimeter, polygonArea } from '../geometry/polygon';
 import { buildingOutline, fitLotToBuilding, outlineArea } from '../geometry/outline';
@@ -85,7 +104,10 @@ export class Panel {
     private walk: WalkPanel,
     private ctx: { kind: () => ProjectKind },
   ) {
-    store.subscribe(() => this.render());
+    // Panel tidak digambar ulang di tiap gerakan seret; sekali lagi saat seret selesai.
+    store.subscribe(() => {
+      if (!store.busy) this.render();
+    });
     el.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
       const f = t.dataset.f;
@@ -294,7 +316,28 @@ export class Panel {
         ${field('Tinggi plafon default (cm)', numIn('ceil', plan.settings.defaultCeilingHeight))}
         ${field('Tebal dak (cm)', numIn('slab', plan.settings.slabThickness))}
         ${field('Tebal tembok default (cm)', numIn('wt', plan.settings.defaultWallThickness))}
+        <div class="row">
+          ${field('Cat dinding luar', `<input type="color" data-f="extcolor" value="${plan.settings.exteriorColor ?? DEFAULT_WALL_COLOR}" />`)}
+          ${plan.settings.exteriorColor ? '<button type="button" data-a="extreset">Cat bawaan</button>' : ''}
+        </div>
         ${field('Catatan denah', `<textarea data-f="notes" rows="3">${esc(plan.meta.notes)}</textarea>`)}
+      </details>
+      <details ${plan.storeys.length > 1 ? 'open' : ''}>
+        <summary>Lantai (${plan.storeys.length})</summary>
+        <p class="hint">Lantai yang sedang diedit dipilih lewat tab di toolbar. Ketinggian = permukaan lantai itu relatif lantai 1 (cm). Di 2D, tembok lantai di bawahnya tampil samar sebagai acuan.</p>
+        ${plan.storeys
+          .map(
+            (s, i) => `<div class="row storey-row">
+              <input type="text" data-f="stname" data-i="${i}" value="${esc(s.name)}" aria-label="Nama lantai ${i + 1}" />
+              <label class="mini">+ <input type="number" inputmode="decimal" step="any" data-f="stelev" data-i="${i}" value="${round2(s.elevation)}" ${i === 0 ? 'disabled' : ''} /> cm</label>
+              ${plan.storeys.length > 1 && i > 0 ? `<button type="button" class="icon danger" data-a="stdel" data-v="${s.id}" aria-label="Hapus ${esc(s.name)}">×</button>` : ''}
+            </div>`,
+          )
+          .join('')}
+        <div class="row">
+          <button type="button" data-a="stadd" data-v="copy">+ Lantai (salin tembok)</button>
+          <button type="button" data-a="stadd" data-v="empty">+ Lantai kosong</button>
+        </div>
       </details>
       <details>
         <summary>Kavling (cm)</summary>
@@ -353,6 +396,28 @@ export class Panel {
     );
     this.on('ceil', (v) => this.commit((p) => void (p.settings.defaultCeilingHeight = parseNum(v) ?? p.settings.defaultCeilingHeight)));
     this.on('slab', (v) => this.commit((p) => void (p.settings.slabThickness = parseNum(v) ?? p.settings.slabThickness)));
+    this.on('stname', (v, el) => {
+      const i = Number(el.dataset.i);
+      if (v.trim()) this.commit((p) => void (p.storeys[i].name = v.trim()));
+    });
+    this.on('stelev', (v, el) => {
+      const i = Number(el.dataset.i);
+      const n = parseNum(v);
+      if (n != null && i > 0) this.commit((p) => void (p.storeys[i].elevation = n));
+    });
+    this.click('stdel', (id) => {
+      const s = plan.storeys.find((x) => x.id === id);
+      if (!s || !confirm(`Hapus ${s.name} beserta semua isinya? Bisa di-undo.`)) return;
+      this.store.select(null);
+      this.commit((p) => deleteStorey(p, id));
+    });
+    this.click('stadd', (v) => {
+      this.store.select(null);
+      this.commit((p) => switchStorey(p, addStorey(p, { copyWalls: v === 'copy' })));
+      toast(`${activeStorey(this.store.plan).name} dibuat dan sedang diedit.`, 'ok');
+    });
+    this.on('extcolor', (v) => this.commit((p) => void (p.settings.exteriorColor = v)));
+    this.click('extreset', () => this.commit((p) => void delete p.settings.exteriorColor));
     this.on('wt', (v) => {
       this.commit((p) => void (p.settings.defaultWallThickness = parseNum(v) ?? p.settings.defaultWallThickness));
       this.editor.thickness = this.store.plan.settings.defaultWallThickness;
@@ -418,6 +483,25 @@ export class Panel {
       </div>
       ${r.roof === 'kanopi' ? '<p class="hint">Kanopi bening (polikarbonat/kaca) dipasang setinggi angka di atas. Untuk sebagian ruangan saja: pisahkan dulu dengan alat Tembok → Pemisah (tanpa tembok), lalu atur atap bagian itu.</p>' : ''}
       ${field('Level lantai (cm, relatif lantai dalam)', numIn('floor', r.floorLevel))}
+      <h3>Lantai & cat</h3>
+      ${field(
+        'Lantai',
+        `<select data-f="floormat"><option value="">Bawaan (warna jenis ruangan)</option>${FLOOR_MATERIALS.map(
+          (m) => `<option value="${m.value}" ${r.floor?.material === m.value ? 'selected' : ''}>${m.label}</option>`,
+        ).join('')}</select>`,
+      )}
+      ${
+        r.floor
+          ? `<div class="row">
+              ${field('Warna lantai', `<input type="color" data-f="floorcolor" value="${r.floor.color}" />`)}
+              ${floorMaterialInfo(r.floor.material).tile > 0 ? field('Ukuran ubin/papan (cm)', numIn('floortile', r.floor.tile)) : ''}
+            </div>`
+          : ''
+      }
+      <div class="row">
+        ${field('Cat dinding dalam', `<input type="color" data-f="wallcolor" value="${r.wallColor ?? DEFAULT_WALL_COLOR}" />`)}
+        ${r.wallColor ? '<button type="button" data-a="wallcolorreset">Cat bawaan</button>' : ''}
+      </div>
       <label class="check big"><input type="checkbox" data-f="measured" ${r.measured ? 'checked' : ''}/> Sudah diukur</label>
       <h3>Ukuran sisi dalam</h3>
       <p class="hint">Ketuk untuk mengetik panjang baru (plester ke plester).</p>
@@ -434,6 +518,19 @@ export class Panel {
       set(r.roof === defaultRoof(r.type) ? { type: t, roof: defaultRoof(t) } : { type: t });
     });
     this.click('roof', (v) => set({ roof: v as RoofType }));
+    this.on('floormat', (v) => {
+      if (!v) return this.commit((p) => void delete p.rooms.find((x) => x.id === r.id)!.floor);
+      const info = floorMaterialInfo(v as FloorMaterial);
+      // Ganti bahan: warna & ukuran ikut bawaan bahan baru.
+      set({ floor: { material: info.value, color: info.color, tile: info.tile } });
+    });
+    this.on('floorcolor', (v) => r.floor && set({ floor: { ...r.floor, color: v } }));
+    this.on('floortile', (v) => {
+      const n = parseNum(v);
+      if (r.floor && n != null && n >= 5) set({ floor: { ...r.floor, tile: n } });
+    });
+    this.on('wallcolor', (v) => set({ wallColor: v }));
+    this.click('wallcolorreset', () => this.commit((p) => void delete p.rooms.find((x) => x.id === r.id)!.wallColor));
     this.on('ceil', (v) => {
       const n = parseNum(v);
       if (n != null && n > 0) set({ ceilingHeight: n });
@@ -838,6 +935,13 @@ export class Panel {
       </div>
       ${f.type === 'tangga' ? stairHint(f) : ''}
       <p class="hint">${room ? `Di ${esc(room.name)}.` : 'Di luar ruangan.'} Lebar = sisi depan, dalam = depan ke belakang. Segitiga kecil menandai sisi depan. Tombol R memutar 90°.</p>
+      ${
+        PAINT_MAT[f.type]
+          ? `<div class="row">${field('Warna', `<input type="color" data-f="fcolor" value="${f.color ?? matHex(PAINT_MAT[f.type])}" />`)}${
+              f.color ? '<button type="button" data-a="fcolorreset">Warna bawaan</button>' : ''
+            }</div>`
+          : ''
+      }
       ${field('Catatan', `<textarea data-f="fnotes" rows="2">${esc(f.notes)}</textarea>`)}
       <div class="row">
         <button type="button" data-a="dup">Gandakan</button>
@@ -899,6 +1003,8 @@ export class Panel {
     this.click('mirror', (v) => upd({ mirror: v === '1' }));
     this.click('rot', (v) => upd({ rotation: normAngle(f.rotation + Number(v)) }));
     this.on('fnotes', (v) => upd({ notes: v }));
+    this.on('fcolor', (v) => upd({ color: v }));
+    this.click('fcolorreset', () => this.commit((p) => void delete getFurniture(p, f.id)!.color));
     this.click('dup', () => {
       const copy: Furniture = { ...JSON.parse(JSON.stringify(f)), id: newId('f'), x: f.x + 20, y: f.y - 20 };
       this.commit((p) => void p.furniture.push(copy));

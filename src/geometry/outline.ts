@@ -5,6 +5,7 @@ import { V, add, cross, dot, left, norm, scale, sub } from './vec';
 import { lineIntersection, polygonArea, signedArea } from './polygon';
 import { edgeKey, edgeWallMap } from './rooms';
 import { nodePos } from './walls';
+import { storeyPlan } from '../model/storeys';
 
 /** Siklus node batas luar (berlawanan jarum jam) — gabungan semua ruangan yang bersambung; terbesar bila terpisah. */
 export function outerBoundaryNodes(plan: Plan): string[] | null {
@@ -74,7 +75,9 @@ export function outerBoundaryNodes(plan: Plan): string[] | null {
  * Poligon muka luar bangunan (cm, berlawanan jarum jam), digeser keluar tambahan `margin` cm.
  * Titik segaris dengan tebal sama dibuang; bila tebal beda, dibuat tangga (dua titik).
  */
-export function buildingOutline(plan: Plan, margin = 0): V[] | null {
+export function buildingOutline(planIn: Plan, margin = 0): V[] | null {
+  // Kavling mengikuti tapak lantai 1, apa pun lantai yang sedang aktif.
+  const plan = planIn.storeys?.length ? storeyPlan(planIn, 0) : planIn;
   const ids = outerBoundaryNodes(plan);
   if (!ids) return null;
   const map = edgeWallMap(plan);

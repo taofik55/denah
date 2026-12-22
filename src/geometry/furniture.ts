@@ -120,6 +120,10 @@ export type FurnMat =
   | 'kaca'
   | 'air'
   | 'layar'
+  | 'cat'
+  | 'merah'
+  | 'daun'
+  | 'pot'
   | 'rumput'
   | 'koral'
   | 'kerikil'
@@ -144,6 +148,10 @@ export const FURN_MATS: FurnMat[] = [
   'kaca',
   'air',
   'layar',
+  'cat',
+  'merah',
+  'daun',
+  'pot',
   'rumput',
   'koral',
   'kerikil',
@@ -157,11 +165,11 @@ export const FLOOR_ZONE_MATS: FurnMat[] = ['rumput', 'koral', 'kerikil', 'deck',
 
 /**
  * Potongan perabot dalam bingkai lokal (cm): x = lebar (−W/2..W/2), y = dalam (−D/2 depan .. D/2 belakang),
- * z dari dasar perabot. 'cyl' = silinder elips yang mengisi kotak [min, max], sumbunya z atau y.
+ * z dari dasar perabot. 'cyl' = silinder elips yang mengisi kotak [min, max], sumbunya z, y, atau x (roda).
  */
 export interface FurnPart {
   shape: 'box' | 'cyl';
-  axis: 'z' | 'y';
+  axis: 'z' | 'y' | 'x';
   min: [number, number, number];
   max: [number, number, number];
   mat: FurnMat;
@@ -173,14 +181,14 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
   const H = f.height;
   const P = (k: string) => paramValue(f.type, f.params, k);
   const out: FurnPart[] = [];
-  const put = (shape: 'box' | 'cyl', axis: 'z' | 'y', x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat) => {
+  const put = (shape: 'box' | 'cyl', axis: 'z' | 'y' | 'x', x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat) => {
     const a: [number, number, number] = [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)];
     const b: [number, number, number] = [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)];
     if (b[0] - a[0] < 0.05 || b[1] - a[1] < 0.05 || b[2] - a[2] < 0.05) return;
     out.push({ shape, axis, min: a, max: b, mat });
   };
   const B = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat) => put('box', 'z', x0, x1, y0, y1, z0, z1, mat);
-  const C = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat, axis: 'z' | 'y' = 'z') =>
+  const C = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, mat: FurnMat, axis: 'z' | 'y' | 'x' = 'z') =>
     put('cyl', axis, x0, x1, y0, y1, z0, z1, mat);
   const w2 = W / 2;
   const d2 = D / 2;
@@ -474,6 +482,194 @@ export function furnitureParts(f: Pick<Furniture, 'type' | 'width' | 'depth' | '
     case 'tangga':
       stairParts(f, B);
       break;
+    case 'mobil': {
+      // Depan mobil di −y. Badan bawah + kabin kaca + atap, roda di luar badan, lampu.
+      const kind = Math.round(P('jenis'));
+      const cl = kind >= 2 ? 26 : 18; // jarak bawah
+      const belt = cl + (H - cl) * (kind >= 2 ? 0.5 : 0.45);
+      const cab = [
+        [0.3, 0.76],
+        [0.2, 0.95],
+        [0.24, 0.94],
+        [0.24, 0.56],
+      ][Math.max(0, Math.min(3, kind))];
+      const yA = -d2 + D * cab[0];
+      const yB = -d2 + D * cab[1];
+      const wd = Math.min(72, H * 0.42, D * 0.16); // diameter roda
+      const inset = Math.min(6, W * 0.04);
+      B(-w2 + inset, w2 - inset, -d2 + 3, d2 - 3, cl, belt, 'cat');
+      B(-w2 + inset + 2, w2 - inset - 2, -d2, -d2 + 3, cl, cl + 20, 'gelap');
+      B(-w2 + inset + 2, w2 - inset - 2, d2 - 3, d2, cl, cl + 20, 'gelap');
+      const roof = 6;
+      B(-w2 + inset + 8, w2 - inset - 8, yA + 6, yB - 4, belt, H - roof, 'kaca');
+      B(-w2 + inset + 8, w2 - inset - 8, yA + 6, yB - 4, H - roof, H, 'cat');
+      if (kind === 3) {
+        // Bak pikap
+        const bt = belt + Math.min(40, (H - belt) * 0.5);
+        B(-w2 + inset, -w2 + inset + 5, yB + 4, d2 - 3, belt, bt, 'cat');
+        B(w2 - inset - 5, w2 - inset, yB + 4, d2 - 3, belt, bt, 'cat');
+        B(-w2 + inset, w2 - inset, d2 - 8, d2 - 3, belt, bt, 'cat');
+        B(-w2 + inset, w2 - inset, yB, yB + 4, belt, bt, 'cat');
+      }
+      for (const yc of [-d2 + D * 0.17, d2 - D * 0.17]) {
+        for (const s of [-1, 1]) {
+          // Ban (sedikit ke dalam) + dop di muka luar ban.
+          const outer = s * w2;
+          const inner = s * (w2 - 22);
+          C(Math.min(outer - s * 1.2, inner), Math.max(outer - s * 1.2, inner), yc - wd / 2, yc + wd / 2, 0, wd, 'gelap', 'x');
+          C(Math.min(outer, outer - s * 2), Math.max(outer, outer - s * 2), yc - wd * 0.28, yc + wd * 0.28, wd / 2 - wd * 0.28, wd / 2 + wd * 0.28, 'logam', 'x');
+        }
+      }
+      for (const s of [-1, 1]) {
+        B(s * (w2 - inset - 32), s * (w2 - inset - 8), -d2 + 1.5, -d2 + 3.5, belt - 24, belt - 10, 'putih');
+        B(s * (w2 - inset - 30), s * (w2 - inset - 8), d2 - 3.5, d2 - 1.5, belt - 24, belt - 10, 'merah');
+      }
+      break;
+    }
+    case 'motor': {
+      // Depan motor di −y.
+      const kind = Math.round(P('jenis'));
+      const r = Math.min(kind === 2 ? 31 : 27, D * 0.17, H * 0.3);
+      const yf = -d2 + r;
+      const yr = d2 - r;
+      for (const yc of [yf, yr]) {
+        C(-6, 6, yc - r, yc + r, 0, 2 * r, 'gelap', 'x');
+        C(-6.3, 6.3, yc - r * 0.45, yc + r * 0.45, r - r * 0.45, r + r * 0.45, 'logam', 'x');
+      }
+      const top = kind === 2 ? H * 0.72 : H * 0.62;
+      B(-4, 4, yf - 3, yf + 3, r, H - 12, 'logam'); // garpu depan
+      if (kind === 0) {
+        // Matic: dek kaki rendah, bodi belakang membulat
+        B(-14, 14, yf + r * 0.8, yr - r * 0.4, r * 0.55, r * 0.55 + 8, 'cat');
+        B(-17, 17, yr - r * 1.6, yr + r * 0.3, r * 0.9, top - 10, 'cat');
+        B(-18, 18, yf - r * 0.4, yf + r * 0.9, r * 0.9, H - 20, 'cat');
+      } else {
+        // Bebek / sport: tangki di tengah
+        B(-13, 13, yf + r * 0.5, yr - r * 0.6, r * 0.9, top - 12, 'cat');
+        B(-16, 16, yf + r * 0.6, yf + r * 1.9, top - 22, top - 2, 'cat');
+        if (kind === 2) B(-17, 17, yf - r * 0.5, yf + r * 0.7, r * 1.1, H - 14, 'cat');
+      }
+      B(-13, 13, yr - r * 1.7, yr + r * 0.1, top - 10, top, 'gelap'); // jok
+      B(-w2, w2, yf + 1, yf + 5, H - 6, H - 2, 'logam'); // setang
+      B(-7, 7, yf - r * 0.6 - 1, yf - r * 0.6 + 2, H - 26, H - 16, 'putih'); // lampu
+      B(-6, 6, d2 - 2, d2, top - 18, top - 12, 'merah');
+      break;
+    }
+    case 'sepeda': {
+      const r = Math.min(34, D * 0.2, H * 0.36);
+      const yf = -d2 + r;
+      const yr = d2 - r;
+      for (const yc of [yf, yr]) {
+        C(-2, 2, yc - r, yc + r, 0, 2 * r, 'gelap', 'x');
+        C(-2.3, 2.3, yc - 3, yc + 3, r - 3, r + 3, 'logam', 'x');
+      }
+      B(-1.5, 1.5, yf, yr, r - 1.5, r + 1.5, 'cat'); // rangka bawah
+      B(-1.5, 1.5, yf + 8, yr - 18, H - 34, H - 30, 'cat'); // rangka atas
+      B(-1.5, 1.5, yr - 20, yr - 16, r, H - 22, 'cat'); // tiang jok
+      B(-1.5, 1.5, yf - 2, yf + 2, r, H - 8, 'cat'); // garpu & kemudi
+      B(-10, 10, yr - 28, yr - 10, H - 22, H - 18, 'gelap'); // jok
+      B(-w2, w2, yf - 1, yf + 3, H - 6, H - 3, 'logam'); // setang
+      break;
+    }
+    case 'tanaman': {
+      const ph = Math.min(P('pot'), H - 5);
+      C(-w2 * 0.7, w2 * 0.7, -d2 * 0.7, d2 * 0.7, 0, ph, 'pot');
+      const fh = H - ph;
+      C(-w2, w2, -d2, d2, ph, ph + fh * 0.62, 'daun');
+      C(-w2 * 0.7, w2 * 0.7, -d2 * 0.7, d2 * 0.7, ph + fh * 0.45, H, 'daun');
+      break;
+    }
+    case 'pohon': {
+      const tb = Math.min(P('batang'), H * 0.8);
+      const tr = Math.max(8, Math.min(W, D) * 0.06);
+      C(-tr, tr, -tr, tr, 0, tb + (H - tb) * 0.3, 'kayuGelap');
+      C(-w2, w2, -d2, d2, tb, tb + (H - tb) * 0.7, 'daun');
+      C(-w2 * 0.7, w2 * 0.7, -d2 * 0.7, d2 * 0.7, tb + (H - tb) * 0.5, H, 'daun');
+      break;
+    }
+    case 'ac':
+      B(-w2, w2, -d2, d2, 0, H, 'putih');
+      B(-w2 + 4, w2 - 4, -d2 - 0.5, -d2 + 1, 3, 7, 'gelap');
+      break;
+    case 'rak_sepatu': {
+      const n = Math.max(1, Math.round(P('susun')));
+      B(-w2, -w2 + 2, -d2, d2, 0, H, 'kayu');
+      B(w2 - 2, w2, -d2, d2, 0, H, 'kayu');
+      B(-w2, w2, d2 - 1.5, d2, 0, H, 'kayuGelap');
+      for (let i = 0; i <= n; i++) {
+        const z = Math.min(H - 2, (i * (H - 2)) / n);
+        B(-w2 + 2, w2 - 2, -d2, d2 - 1.5, z, z + 2, 'kayu');
+      }
+      break;
+    }
+    case 'meja_rias': {
+      const dw = Math.min(40, W * 0.4);
+      B(-w2, w2, -d2, d2, H - 4, H, 'kayu');
+      B(w2 - dw, w2, -d2, d2, 0, H - 4, 'kayu');
+      B(w2 - dw + 2, w2 - 2, -d2 - 0.5, -d2, H * 0.4, H * 0.42, 'kayuGelap');
+      for (const [x, y] of [
+        [-w2 + 2, -d2 + 2],
+        [-w2 + 2, d2 - 2],
+      ])
+        B(x - 2, x + 2, y - 2, y + 2, 0, H - 4, 'kayu');
+      if (P('cermin') > 0) {
+        B(-w2 * 0.6, w2 * 0.6, d2 - 3, d2, H, H + 85, 'kayu');
+        B(-w2 * 0.6 + 3, w2 * 0.6 - 3, d2 - 3.5, d2 - 3, H + 3, H + 82, 'kaca');
+      }
+      break;
+    }
+    case 'lemari_gantung': {
+      const n = Math.max(1, Math.round(P('pintu')));
+      B(-w2, w2, -d2, d2, 0, H, 'kayu');
+      for (let i = 1; i < n; i++) B(-w2 + (W * i) / n - 0.4, -w2 + (W * i) / n + 0.4, -d2 - 0.5, -d2, 1, H - 1, 'kayuGelap');
+      for (let i = 0; i < n; i++) {
+        const x = -w2 + (W * (i + 0.5)) / n + (i % 2 ? -W / n / 2 + 5 : W / n / 2 - 5);
+        B(x - 1, x + 1, -d2 - 2, -d2, 4, 14, 'logam');
+      }
+      break;
+    }
+    case 'tandon': {
+      const k = Math.max(0, Math.min(P('kaki'), H - 30));
+      if (k > 0) {
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1]) B(sx * w2 * 0.6 - 3, sx * w2 * 0.6 + 3, sy * d2 * 0.6 - 3, sy * d2 * 0.6 + 3, 0, k, 'logam');
+        B(-w2 * 0.7, w2 * 0.7, -d2 * 0.7, d2 * 0.7, k - 4, k, 'logam');
+      }
+      C(-w2, w2, -d2, d2, k, H - 8, 'cat');
+      C(-w2 * 0.35, w2 * 0.35, -d2 * 0.35, d2 * 0.35, H - 8, H, 'cat');
+      break;
+    }
+    case 'jemuran': {
+      const n = Math.max(2, Math.round(P('tali')));
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1]) B(sx * w2 - (sx > 0 ? 3 : 0), sx * w2 + (sx < 0 ? 3 : 0), sy * d2 - (sy > 0 ? 3 : 0), sy * d2 + (sy < 0 ? 3 : 0), 0, H, 'logam');
+      for (let i = 0; i < n; i++) {
+        const y = -d2 + 3 + ((D - 6) * (i + 0.5)) / n;
+        B(-w2, w2, y - 0.6, y + 0.6, H - 4, H - 2.5, 'logam');
+      }
+      break;
+    }
+    case 'meja_makan': {
+      const n = Math.max(0, Math.round(P('kursi')));
+      const cz = 45; // kursi di kedua sisi panjang
+      const td = Math.max(50, D - 2 * cz);
+      B(-w2, w2, -td / 2, td / 2, H - 4, H, 'kayu');
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1]) B(sx * (w2 - 6) - 2.5, sx * (w2 - 6) + 2.5, sy * (td / 2 - 6) - 2.5, sy * (td / 2 - 6) + 2.5, 0, H - 4, 'kayu');
+      const sides = [Math.ceil(n / 2), Math.floor(n / 2)];
+      sides.forEach((cnt, si) => {
+        const sy = si === 0 ? -1 : 1;
+        for (let i = 0; i < cnt; i++) {
+          const cx = -w2 + (W * (i + 0.5)) / cnt;
+          const y0 = sy * (td / 2 + 2);
+          const y1 = sy * (td / 2 + 42);
+          B(cx - 20, cx + 20, Math.min(y0, y1), Math.max(y0, y1), 42, 47, 'kain');
+          B(cx - 20, cx + 20, sy > 0 ? y1 - 4 : y1, sy > 0 ? y1 : y1 + 4, 47, 90, 'kayuGelap');
+          for (const lx of [cx - 17, cx + 17]) for (const ly of [y0 + sy * 3, y1 - sy * 3]) B(lx - 1.5, lx + 1.5, ly - 1.5, ly + 1.5, 0, 42, 'kayuGelap');
+        }
+      });
+      break;
+    }
     case 'zona_lantai':
       B(-w2, w2, -d2, d2, 0, H, FLOOR_ZONE_MATS[P('bahan')] ?? 'rumput');
       break;

@@ -1,20 +1,33 @@
 // Tampilan 3D (three.js): tembok berlubang bukaan, lantai, dak opsional, orbit/atas/jalan, potong tembok.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Furniture, Opening, Plan, Selection } from '../model/types';
+import type { FloorFinish, Furniture, Opening, Plan, Selection } from '../model/types';
 import type { Store } from '../model/store';
 import { V, add, dot, left, scale } from '../geometry/vec';
 import { centroid } from '../geometry/polygon';
-import { roomAtPoint, roomCenterPolygon, roomInnerPolygon, edgeWallMap } from '../geometry/rooms';
+import { roomAtPoint, roomCenterPolygon, roomInnerPolygon, roomsOfWall, edgeWallMap } from '../geometry/rooms';
 import { WallLayout, leafHead, recessOf, updateOpening, wallLayout } from '../geometry/openings';
 import { getOpening, getWall, openingStartFromA, runBounds, setOpeningStartFromA, wallRun } from '../geometry/walls';
 import { DEFAULT_FENCE, OPENING_TYPES } from '../model/plan';
 import { FurnMat, furnitureBase, furnitureCorners, furnitureParts } from '../geometry/furniture';
 import { V3, boundaryPolygon, roadGeom } from '../geometry/road';
+import { activeElevation, activeIndex, allStoreys } from '../model/storeys';
+import { PAINT_MAT } from '../model/furniture';
+import { floorMaterialInfo } from '../model/plan';
+import { floorPattern } from './floorPattern';
 
 const M = 0.01; // cm → m
 /** Koordinat denah (x timur, y utara, z atas; cm) → three.js (Y atas; m). */
 const P = (x: number, y: number, z: number) => new THREE.Vector3(x * M, z * M, -y * M);
+
+/** Geometri satuan bersama: kotak 1×1×1 dan silinder Ø1×1 per sumbu (ukuran lewat skala mesh). Tidak pernah di-dispose. */
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_CYL: Record<'x' | 'y' | 'z', THREE.BufferGeometry> = {
+  z: new THREE.CylinderGeometry(0.5, 0.5, 1, 28),
+  y: new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2),
+  x: new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateZ(Math.PI / 2),
+};
+for (const g of [UNIT_BOX, ...Object.values(UNIT_CYL)]) g.userData.shared = true;
 
 export type CamMode = 'orbit' | 'top' | 'walk';
 type Edge = 'move' | 'left' | 'right' | 'top' | 'bottom';
@@ -41,6 +54,10 @@ export const FURN_COLORS: Record<FurnMat, [number, number?]> = {
   kaca: [0xa9d4f0, 0.35],
   air: [0x7fb8d8, 0.6],
   layar: [0x15171a],
+  cat: [0x2f5d8a],
+  merah: [0xc0392b],
+  daun: [0x4f8a3c],
+  pot: [0xb5653d],
   rumput: [0x5f9e48],
   koral: [0xbdb6a6],
   kerikil: [0x9b978f],
@@ -72,6 +89,11 @@ export class View3D {
   showSlab = false;
   private visible = false;
   private dirty = true;
+  /** Ketinggian lantai aktif (cm): isi lantai aktif digambar setinggi ini. */
+  private activeElev = 0;
+  /** Tampilkan lantai di atas lantai aktif. */
+  showUpper = false;
+  private lastRebuild = 0;
   private needsRender = true;
   private keys = new Set<string>();
   private yaw = 0;
@@ -127,6 +149,7 @@ export class View3D {
           <button data-cut="low" title="Tembok rendah">Rendah</button>
         </div>
         <label class="chk"><input type="checkbox" data-slab /> Dak</label>
+        <label class="chk" title="Tampilkan lantai di atas lantai yang sedang diedit"><input type="checkbox" data-upper /> Lantai atas</label>
       </div>
       <div class="joy" hidden><div class="joy-knob"></div></div>
       <div class="v3d-help" hidden>Seret untuk melihat sekeliling · WASD/panah untuk jalan</div>`;
@@ -182,6 +205,11 @@ export class View3D {
     const slab = root.querySelector<HTMLInputElement>('[data-slab]')!;
     slab.addEventListener('change', () => {
       this.showSlab = slab.checked;
+      this.dirty = true;
+    });
+    const upper = root.querySelector<HTMLInputElement>('[data-upper]')!;
+    upper.addEventListener('change', () => {
+      this.showUpper = upper.checked;
       this.dirty = true;
     });
     this.initJoystick();
@@ -254,7 +282,8 @@ export class View3D {
 
   private disposeContent() {
     this.content.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose();
+      const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null;
+      if (g && !g.userData.shared) g.dispose();
     });
     this.content.clear();
   }
@@ -265,8 +294,9 @@ export class View3D {
   }
 
   private box(a: V, dir: V, u0: number, u1: number, off: number, depth: number, z0: number, z1: number, mat: THREE.Material) {
-    const g = new THREE.BoxGeometry(Math.max(0.1, u1 - u0) * M, Math.max(0.1, z1 - z0) * M, Math.max(0.1, depth) * M);
-    const m = new THREE.Mesh(g, mat);
+    // Satu geometri kotak satuan dipakai bersama; ukuran lewat skala (tanpa membuat/mengunggah geometri baru).
+    const m = new THREE.Mesh(UNIT_BOX, mat);
+    m.scale.set(Math.max(0.1, u1 - u0) * M, Math.max(0.1, z1 - z0) * M, Math.max(0.1, depth) * M);
     const c = add(add(a, scale(dir, (u0 + u1) / 2)), scale(left(dir), off));
     m.position.copy(P(c.x, c.y, (z0 + z1) / 2));
     m.rotation.y = Math.atan2(dir.y, dir.x);
@@ -310,6 +340,42 @@ export class View3D {
 
     this.buildRoad(plan);
 
+    // Lantai bangunan: lantai aktif (bisa diseleksi, ikut potong tembok), lantai di bawahnya utuh (dengan dak sebagai
+    // lantai di atasnya), lantai di atasnya hanya bila "Lantai atas" dicentang.
+    const root = this.content;
+    const act = activeIndex(plan);
+    this.activeElev = activeElevation(plan);
+    this.handles.position.y = this.activeElev * M;
+    for (const { storey, index, plan: sp } of allStoreys(plan)) {
+      if (index > act && !this.showUpper) continue;
+      const g = new THREE.Group();
+      g.position.y = storey.elevation * M;
+      root.add(g);
+      this.content = g;
+      try {
+        const isActive = index === act;
+        this.buildStorey(sp, isActive ? cutH : Infinity, isActive ? this.showSlab : true, isActive ? this.cut === 'full' : true);
+      } finally {
+        this.content = root;
+      }
+      // Lantai lain tidak bisa dipilih (hanya acuan).
+      if (index !== act)
+        g.traverse((o) => {
+          delete o.userData.sel;
+          delete o.userData.baseMat;
+        });
+    }
+
+    if (!this.framed && (plan.nodes.length || plan.furniture.length)) {
+      this.frame();
+      this.framed = true;
+    }
+    this.applySelection();
+    this.needsRender = true;
+  }
+
+  /** Isi satu lantai (lantai ruangan, tembok & bukaan, perabot, dak/kanopi) ke this.content. */
+  private buildStorey(plan: Plan, cutH: number, showSlab: boolean, full: boolean) {
     // Lantai
     const map = edgeWallMap(plan);
     for (const r of plan.rooms) {
@@ -317,7 +383,7 @@ export class View3D {
       if (inner.length < 3) continue;
       const g = new THREE.ShapeGeometry(this.shapeOf(inner));
       g.rotateX(-Math.PI / 2);
-      const mat = this.mats[`floor_${r.type}`] ?? this.mats.floor_kamar;
+      const mat = r.floor ? this.floorMat(r.floor) : (this.mats[`floor_${r.type}`] ?? this.mats.floor_kamar);
       const m = new THREE.Mesh(g, mat);
       m.userData.baseMat = mat;
       m.position.y = r.floorLevel * M + 0.002;
@@ -339,11 +405,29 @@ export class View3D {
         continue;
       }
       const grp = new THREE.Group();
+      // Cat dinding: sisi kiri/kanan (relatif A→B) ikut ruangan di sisi itu, atau cat luar bila tidak ada ruangan.
+      const sides = roomsOfWall(plan, w.id);
+      const sideColor = (s: 'left' | 'right') => {
+        const r = sides.find((x) => x.side === s)?.room;
+        return r ? r.wallColor : plan.settings.exteriorColor;
+      };
+      const cL = sideColor('left');
+      const cR = sideColor('right');
+      // BoxGeometry: +Z lokal = sisi kanan tembok, −Z = sisi kiri (lihat box()).
+      const faceMats =
+        cL || cR
+          ? [this.mats.wall, this.mats.wall, this.mats.wall, this.mats.wall, cR ? this.colorMat(cR, 0.9) : this.mats.wall, cL ? this.colorMat(cL, 0.9) : this.mats.wall]
+          : null;
       for (const p of L.pieces) {
         const z0 = L.base + p.z0;
         const z1 = L.base + Math.min(p.z1, cutH);
         if (z1 - z0 < 0.5) continue;
-        grp.add(this.tag(this.box(L.a, L.dir, p.u0, p.u1, 0, w.thickness, z0, z1, this.mats.wall), { kind: 'wall', id: w.id }));
+        const piece = this.box(L.a, L.dir, p.u0, p.u1, 0, w.thickness, z0, z1, this.mats.wall);
+        if (faceMats) {
+          (piece as THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>).material = faceMats;
+          piece.userData.baseMat = faceMats;
+        }
+        grp.add(this.tag(piece, { kind: 'wall', id: w.id }));
       }
       this.content.add(grp);
       for (const o of L.ops) this.buildOpening(L, o, cutH);
@@ -353,7 +437,7 @@ export class View3D {
     for (const f of plan.furniture) this.buildFurniture(f, furnitureBase(plan, f));
 
     // Dak (bila dicentang) dan kanopi bening (selalu, saat tembok penuh).
-    if (this.cut === 'full') {
+    if (full) {
       for (const r of plan.rooms) {
         const poly = roomCenterPolygon(plan, r);
         if (poly.length < 3) continue;
@@ -362,7 +446,7 @@ export class View3D {
           this.buildCanopy(r.id, poly, z);
           continue;
         }
-        if (r.roof !== 'dak' || !this.showSlab) continue;
+        if (r.roof !== 'dak' || !showSlab) continue;
         const g = new THREE.ExtrudeGeometry(this.shapeOf(poly), { depth: plan.settings.slabThickness * M, bevelEnabled: false });
         g.rotateX(-Math.PI / 2);
         const m = new THREE.Mesh(g, this.mats.slab);
@@ -371,13 +455,6 @@ export class View3D {
         this.content.add(this.tag(m, { kind: 'room', id: r.id }));
       }
     }
-
-    if (!this.framed && (plan.nodes.length || plan.furniture.length)) {
-      this.frame();
-      this.framed = true;
-    }
-    this.applySelection();
-    this.needsRender = true;
   }
 
   private buildOpening(L: WallLayout, o: WallLayout['ops'][number], cutH: number) {
@@ -657,6 +734,47 @@ export class View3D {
     }
   }
 
+  private colorMats = new Map<string, THREE.Material>();
+  /** Material warna polos (cache per warna & kekasaran). */
+  private colorMat(hex: string, roughness = 0.8): THREE.Material {
+    const key = `${hex}|${roughness}`;
+    let m = this.colorMats.get(key);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness: roughness < 0.5 ? 0.25 : 0 });
+      this.colorMats.set(key, m);
+    }
+    return m;
+  }
+
+  private floorMats = new Map<string, THREE.Material>();
+  /** Material lantai bertekstur (pola ubin/papan/rumput…) — UV denah dalam meter, diulang per ukuran ubin. */
+  private floorMat(fl: FloorFinish): THREE.Material {
+    const info = floorMaterialInfo(fl.material);
+    const tile = fl.tile > 0 ? fl.tile : info.tile > 0 ? info.tile : 100;
+    const key = `${fl.material}|${fl.color}|${tile}`;
+    let m = this.floorMats.get(key);
+    if (!m) {
+      const tex = new THREE.CanvasTexture(floorPattern(fl.material, fl.color));
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      // Pola kayu/vinyl/paving mewakili 4 × 1 / 2 × 1 ubin.
+      const [rx, ry] = fl.material === 'kayu' || fl.material === 'vinyl' ? [4, 1] : fl.material === 'paving' ? [2, 1] : [1, 1];
+      tex.repeat.set(1 / ((tile * rx) / 100), 1 / ((tile * ry) / 100));
+      m = new THREE.MeshStandardMaterial({ map: tex, roughness: fl.material === 'granit' ? 0.35 : 0.85, side: THREE.DoubleSide });
+      this.floorMats.set(key, m);
+    }
+    return m;
+  }
+
+  /** Gambar tampilan 3D saat ini sebagai data URL PNG (null bila kanvas tidak terlihat). */
+  capture(): string | null {
+    if (!this.renderer) return null;
+    const c = this.renderer.domElement;
+    if (!c.clientWidth || !c.clientHeight) return null;
+    this.renderer.render(this.scene, this.camera);
+    return c.toDataURL('image/png');
+  }
+
   /** Kanopi bening: lembar tembus cahaya + rangka (gording tiap ±1 m searah sisi pendek). */
   private buildCanopy(roomId: string, poly: V[], z: number) {
     const sel: Selection = { kind: 'room', id: roomId };
@@ -708,17 +826,14 @@ export class View3D {
       const sx = (p.max[0] - p.min[0]) * M;
       const sy = (p.max[1] - p.min[1]) * M;
       const sz = (p.max[2] - p.min[2]) * M;
-      let g: THREE.BufferGeometry;
-      if (p.shape === 'cyl') {
-        g = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
-        if (p.axis === 'y') g.rotateX(Math.PI / 2); // sumbu silinder ke arah dalam (y denah = Z three)
-        g.scale(sx, sz, sy); // three X = x denah, Y = z denah, Z = y denah
-      } else {
-        g = new THREE.BoxGeometry(sx, sz, sy);
-      }
-      const mat = this.mats[`furn_${p.mat}`] ?? this.mats.furn_kayu;
+      // Geometri satuan bersama (kotak / silinder per sumbu), ukuran lewat skala mesh.
+      const g = p.shape === 'cyl' ? UNIT_CYL[p.axis] : UNIT_BOX;
+      // Warna pilihan menggantikan bahan utama (mis. cat mobil, kain sofa).
+      const painted = f.color && p.mat === PAINT_MAT[f.type];
+      const mat = painted ? this.colorMat(f.color!, p.mat === 'cat' ? 0.45 : 0.8) : (this.mats[`furn_${p.mat}`] ?? this.mats.furn_kayu);
       const m = new THREE.Mesh(g, mat);
       m.userData.baseMat = mat;
+      m.scale.set(Math.max(1e-4, sx), Math.max(1e-4, sz), Math.max(1e-4, sy)); // three X = x denah, Y = z denah, Z = y denah
       m.position.copy(P((p.min[0] + p.max[0]) / 2, (p.min[1] + p.max[1]) / 2, (p.min[2] + p.max[2]) / 2));
       grp.add(this.tag(m, sel));
     }
@@ -788,7 +903,7 @@ export class View3D {
     let best: Edge | null = null;
     let bd = 16;
     for (const h of this.handles.children) {
-      const v = h.position.clone().project(this.camera);
+      const v = h.getWorldPosition(new THREE.Vector3()).project(this.camera);
       const sx = rect.left + ((v.x + 1) / 2) * rect.width;
       const sy = rect.top + ((1 - v.y) / 2) * rect.height;
       const d = Math.hypot(sx - e.clientX, sy - e.clientY);
@@ -837,7 +952,7 @@ export class View3D {
       const sel = this.store.selection;
       const room = (sel?.kind === 'room' && plan.rooms.find((r) => r.id === sel.id)) || plan.rooms.find((r) => r.type !== 'luar') || plan.rooms[0];
       const c = room ? centroid(roomInnerPolygon(plan, room)) : { x: b.cx, y: b.cy };
-      this.camera.position.copy(P(c.x, c.y, (room?.floorLevel ?? 0) + EYE));
+      this.camera.position.copy(P(c.x, c.y, this.activeElev + (room?.floorLevel ?? 0) + EYE));
       this.yaw = 0;
       this.pitch = 0;
       this.camera.rotation.order = 'YXZ';
@@ -858,7 +973,7 @@ export class View3D {
   }
 
   private eyeFloor(x: number, y: number) {
-    return roomAtPoint(this.store.plan, { x, y })?.floorLevel ?? 0;
+    return this.activeElev + (roomAtPoint(this.store.plan, { x, y })?.floorLevel ?? 0);
   }
 
   private updateWalk(dt: number) {
@@ -891,8 +1006,10 @@ export class View3D {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (!this.visible || !this.renderer) return;
-    if (this.dirty) {
+    // Saat menyeret (perubahan sementara), bangun ulang paling sering tiap ±70 ms; sesudahnya langsung.
+    if (this.dirty && (!this.store.busy || now - this.lastRebuild > 70)) {
       this.dirty = false;
+      this.lastRebuild = now;
       this.rebuild();
     }
     if (this.camMode === 'walk') this.updateWalk(dt);
@@ -952,7 +1069,7 @@ export class View3D {
     if (!hit) return null;
     const x = hit.x / M;
     const y = -hit.z / M;
-    return { u: (x - L.a.x) * L.dir.x + (y - L.a.y) * L.dir.y, z: hit.y / M - L.base };
+    return { u: (x - L.a.x) * L.dir.x + (y - L.a.y) * L.dir.y, z: hit.y / M - this.activeElev - L.base };
   }
 
   /** Pintu & bukaan tanpa daun tetap di lantai; jendela, ventilasi, roster, glass block bisa digeser naik-turun. */
@@ -1178,7 +1295,7 @@ export class View3D {
       else if (sel?.kind === 'opening') wallId = getOpening(this.store.plan, sel.id)?.wallId ?? null;
       let pt = hit?.point ?? null;
       if (!wallId || !pt) {
-        const ground = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+        const ground = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.activeElev * M), new THREE.Vector3());
         if (!wallId) pt = ground ?? pt;
       }
       if (pt) this.onPaste?.(wallId, { x: pt.x / M, y: -pt.z / M });

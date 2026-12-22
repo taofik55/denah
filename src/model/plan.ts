@@ -1,6 +1,6 @@
-import type { FenceSpec, FenceStyle, Lot, OpeningType, Plan, RoofType, RoomType } from './types';
+import type { FenceSpec, FenceStyle, FloorMaterial, Lot, OpeningType, Plan, RoofType, RoomType } from './types';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const ROOM_TYPES: { value: RoomType; label: string }[] = [
   { value: 'kamar', label: 'Kamar' },
@@ -22,6 +22,26 @@ export const FENCE_STYLES: { value: FenceStyle; label: string }[] = [
   { value: 'bata_besi', label: 'Bata + besi' },
   { value: 'kayu', label: 'Kayu (bilah)' },
 ];
+
+/** Bahan lantai: label, warna bawaan, ukuran ubin/papan bawaan (cm; 0 = tanpa pola ubin). */
+export const FLOOR_MATERIALS: { value: FloorMaterial; label: string; color: string; tile: number }[] = [
+  { value: 'keramik', label: 'Keramik', color: '#e9e4da', tile: 40 },
+  { value: 'granit', label: 'Granit', color: '#d6d1c8', tile: 60 },
+  { value: 'kayu', label: 'Kayu/parket', color: '#b5875a', tile: 15 },
+  { value: 'vinyl', label: 'Vinyl motif kayu', color: '#c9a67c', tile: 18 },
+  { value: 'beton', label: 'Acian/beton', color: '#b9b6b0', tile: 0 },
+  { value: 'rumput', label: 'Rumput', color: '#6aa84f', tile: 0 },
+  { value: 'koral', label: 'Batu koral/sikat', color: '#c7bfae', tile: 0 },
+  { value: 'paving', label: 'Paving blok', color: '#a89f94', tile: 20 },
+  { value: 'batu_alam', label: 'Batu alam', color: '#8f8a80', tile: 30 },
+  { value: 'karpet', label: 'Karpet', color: '#9c7a6f', tile: 0 },
+  { value: 'tanah', label: 'Tanah', color: '#8b6b4a', tile: 0 },
+];
+export const floorMaterialInfo = (m: FloorMaterial) => FLOOR_MATERIALS.find((x) => x.value === m) ?? FLOOR_MATERIALS[0];
+export const isFloorMaterial = (v: unknown): v is FloorMaterial => FLOOR_MATERIALS.some((x) => x.value === v);
+/** Warna dinding bawaan (cat putih tulang), untuk tampilan pemilih warna. */
+export const DEFAULT_WALL_COLOR = '#f3f0ea';
+export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 export const ROOF_TYPES: { value: RoofType; label: string }[] = [
   { value: 'dak', label: 'Dak/plafon' },
@@ -82,6 +102,8 @@ export function emptyPlan(): Plan {
     settings: { defaultCeilingHeight: 320, slabThickness: 12, defaultWallThickness: 10 },
     lot: defaultLot(),
     road: null,
+    storeys: [{ id: 'lt1', name: 'Lantai 1', elevation: 0 }],
+    activeStorey: 'lt1',
     nodes: [],
     walls: [],
     rooms: [],

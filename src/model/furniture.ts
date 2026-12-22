@@ -37,7 +37,7 @@ export interface FurnitureDef {
   mirrorLabels?: [string, string];
 }
 
-export const FURNITURE_GROUPS = ['Kamar tidur', 'Ruang tamu & makan', 'Penyimpanan', 'Dapur & cuci', 'Kamar mandi', 'Lantai & taman', 'Tangga', 'Lainnya'];
+export const FURNITURE_GROUPS = ['Kamar tidur', 'Ruang tamu & makan', 'Penyimpanan', 'Dapur & cuci', 'Kamar mandi', 'Lantai & taman', 'Kendaraan', 'Tangga', 'Lainnya'];
 
 /** Bahan zona lantai (nilai parameter 'bahan'). */
 export const FLOOR_ZONE_MATERIALS = [
@@ -330,6 +330,27 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
         ],
       },
       {
+        key: 'kolong',
+        label: 'Kolong tangga',
+        def: 0,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Tertutup' },
+          { v: 1, label: 'Kolong terbuka (gudang)' },
+          { v: 2, label: 'Kolong jadi WC' },
+        ],
+      },
+      {
+        key: 'kloset',
+        label: 'Kloset (WC kolong)',
+        def: 0,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Kloset duduk' },
+          { v: 1, label: 'Kloset jongkok' },
+        ],
+      },
+      {
         key: 'bahan',
         label: 'Injakan',
         def: 0,
@@ -374,6 +395,163 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
       { label: '200×200', w: 200, d: 200 },
     ],
   },
+  meja_makan: {
+    label: 'Set meja makan',
+    group: 'Ruang tamu & makan',
+    // Tapak termasuk kursi di kedua sisi panjang.
+    w: 160,
+    d: 170,
+    h: 75,
+    params: [{ key: 'kursi', label: 'Jumlah kursi', def: 4, unit: 'n', min: 0, max: 10 }],
+    presets: [
+      { label: '4 kursi 120×160', w: 120, d: 160 },
+      { label: '6 kursi 180×170', w: 180, d: 170 },
+      { label: '8 kursi 220×180', w: 220, d: 180 },
+    ],
+  },
+  rak_sepatu: {
+    label: 'Rak sepatu',
+    group: 'Penyimpanan',
+    w: 80,
+    d: 30,
+    h: 90,
+    params: [{ key: 'susun', label: 'Jumlah susun', def: 4, unit: 'n', min: 1, max: 10 }],
+  },
+  meja_rias: {
+    label: 'Meja rias',
+    group: 'Kamar tidur',
+    w: 100,
+    d: 45,
+    h: 75,
+    params: [
+      {
+        key: 'cermin',
+        label: 'Cermin',
+        def: 1,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Tanpa cermin' },
+          { v: 1, label: 'Dengan cermin' },
+        ],
+      },
+    ],
+  },
+  lemari_gantung: {
+    label: 'Lemari gantung (kabinet atas)',
+    group: 'Dapur & cuci',
+    w: 120,
+    d: 35,
+    h: 70,
+    elevation: 150,
+    params: [{ key: 'pintu', label: 'Jumlah pintu', def: 2, unit: 'n', min: 1, max: 8 }],
+  },
+  ac: {
+    label: 'AC split (unit dalam)',
+    group: 'Lainnya',
+    w: 80,
+    d: 22,
+    h: 28,
+    elevation: 220,
+    params: [],
+    presets: [
+      { label: '½–1 PK 80×22', w: 80, d: 22, h: 28 },
+      { label: '1½–2 PK 100×24', w: 100, d: 24, h: 32 },
+    ],
+  },
+  tanaman: {
+    label: 'Tanaman pot',
+    group: 'Lantai & taman',
+    w: 50,
+    d: 50,
+    h: 120,
+    params: [{ key: 'pot', label: 'Tinggi pot', def: 40, unit: 'cm', min: 5 }],
+  },
+  pohon: {
+    label: 'Pohon',
+    group: 'Lantai & taman',
+    w: 300,
+    d: 300,
+    h: 500,
+    params: [{ key: 'batang', label: 'Tinggi batang', def: 180, unit: 'cm', min: 20 }],
+  },
+  tandon: {
+    label: 'Tandon air',
+    group: 'Lantai & taman',
+    w: 110,
+    d: 110,
+    h: 140,
+    params: [{ key: 'kaki', label: 'Tinggi menara/kaki', def: 0, unit: 'cm', min: 0 }],
+    presets: [
+      { label: '550 L', w: 90, d: 90, h: 115 },
+      { label: '1050 L', w: 110, d: 110, h: 140 },
+      { label: '2000 L', w: 140, d: 140, h: 170 },
+    ],
+  },
+  jemuran: {
+    label: 'Jemuran',
+    group: 'Lantai & taman',
+    w: 150,
+    d: 60,
+    h: 150,
+    params: [{ key: 'tali', label: 'Jumlah gantungan', def: 6, unit: 'n', min: 2, max: 12 }],
+  },
+  mobil: {
+    label: 'Mobil',
+    group: 'Kendaraan',
+    // Lebar × panjang (depan mobil = sisi depan perabot).
+    w: 180,
+    d: 450,
+    h: 150,
+    params: [
+      {
+        key: 'jenis',
+        label: 'Jenis',
+        def: 1,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Sedan/hatchback' },
+          { v: 1, label: 'MPV' },
+          { v: 2, label: 'SUV' },
+          { v: 3, label: 'Pikap' },
+        ],
+      },
+    ],
+    presets: [
+      { label: 'City car 165×370', w: 165, d: 370, h: 150 },
+      { label: 'Sedan 175×450', w: 175, d: 450, h: 145 },
+      { label: 'MPV 175×450', w: 175, d: 450, h: 170 },
+      { label: 'SUV 185×470', w: 185, d: 470, h: 180 },
+      { label: 'Pikap 170×470', w: 170, d: 470, h: 180 },
+    ],
+  },
+  motor: {
+    label: 'Motor',
+    group: 'Kendaraan',
+    w: 70,
+    d: 190,
+    h: 110,
+    params: [
+      {
+        key: 'jenis',
+        label: 'Jenis',
+        def: 0,
+        unit: 'opt',
+        options: [
+          { v: 0, label: 'Matic' },
+          { v: 1, label: 'Bebek' },
+          { v: 2, label: 'Sport' },
+        ],
+      },
+    ],
+  },
+  sepeda: {
+    label: 'Sepeda',
+    group: 'Kendaraan',
+    w: 55,
+    d: 170,
+    h: 100,
+    params: [],
+  },
   kotak: {
     label: 'Kotak bebas',
     group: 'Lainnya',
@@ -385,6 +563,45 @@ export const FURNITURE: Record<FurnitureType, FurnitureDef> = {
 };
 
 export const FURNITURE_TYPE_LIST = Object.keys(FURNITURE) as FurnitureType[];
+
+/**
+ * Bahan bagian utama yang ikut berganti warna bila perabot diberi warna (Furniture.color),
+ * mis. cat mobil, kain sofa, kayu lemari. Nama = kunci material perabot (FurnMat).
+ */
+export const PAINT_MAT: Record<FurnitureType, string> = {
+  kasur: 'selimut',
+  sofa: 'kain',
+  sofa_l: 'kain',
+  kursi: 'kayu',
+  meja: 'kayu',
+  meja_tv: 'kayu',
+  rak: 'kayu',
+  drawer: 'kayu',
+  lemari: 'kayu',
+  meja_dapur: 'kayu',
+  kulkas: 'putih',
+  mesin_cuci: 'putih',
+  wastafel: 'keramik',
+  closet_duduk: 'keramik',
+  closet_jongkok: 'keramik',
+  bak_mandi: 'keramik',
+  shower: 'keramik',
+  zona_lantai: '',
+  tangga: 'putih',
+  mobil: 'cat',
+  motor: 'cat',
+  sepeda: 'cat',
+  tanaman: 'pot',
+  pohon: 'daun',
+  ac: 'putih',
+  rak_sepatu: 'kayu',
+  meja_rias: 'kayu',
+  lemari_gantung: 'kayu',
+  tandon: 'cat',
+  jemuran: 'logam',
+  meja_makan: 'kayu',
+  kotak: 'kayu',
+};
 
 export const isFurnitureType = (t: unknown): t is FurnitureType => typeof t === 'string' && t in FURNITURE;
 

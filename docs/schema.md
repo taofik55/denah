@@ -1,4 +1,4 @@
-# Skema JSON denah (schemaVersion 3)
+# Skema JSON denah (schemaVersion 4)
 
 File ekspor (**Data → Ekspor JSON**) memakai **meter**. Data simpanan otomatis di `localStorage` memakai **cm** dengan struktur yang sama (tanpa field turunan). Impor menerima keduanya; field `unit` menentukan satuannya.
 
@@ -16,7 +16,7 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Ru
 
 ```jsonc
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "unit": "m",                 // "m" (ekspor) atau "cm" (simpanan)
   "coordinateSystem": "…",     // teks penjelasan, diabaikan saat impor
   "meta": { "name": "Rumah Tanjungsari", "created": "ISO-8601", "updated": "ISO-8601", "notes": "" },
@@ -30,7 +30,20 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Ru
 }
 ```
 
-`lot.polygon` boleh kosong (`[]`) = tanpa batas kavling (mode sandbox). `lot.follow` (opsional) `{ margin }`: kavling otomatis = garis luar bangunan (muka luar tembok terluar semua ruangan) + margin, dihitung ulang tiap denah berubah.
+`settings.exteriorColor` (opsional, `#rrggbb`) = cat dinding luar. `lot.polygon` boleh kosong (`[]`) = tanpa batas kavling (mode sandbox). `lot.follow` (opsional) `{ margin }`: kavling otomatis = garis luar bangunan (muka luar tembok terluar semua ruangan) + margin, dihitung ulang tiap denah berubah.
+
+## storeys — lantai bertingkat
+
+`storeys`: daftar lantai urut dari bawah, `activeStorey`: id lantai yang terakhir diedit. Di **file ekspor**, isi lantai 1 ada di field atas (`nodes`, `walls`, `rooms`, `openings`, `furniture`) dan setiap lantai berikutnya membawa isinya sendiri dengan bentuk yang sama:
+
+```json
+"storeys": [
+  { "id": "lt1", "name": "Lantai 1", "elevation": 0 },
+  { "id": "lt_x", "name": "Lantai 2", "elevation": 3.32, "nodes": [...], "walls": [...], "rooms": [...], "openings": [...], "furniture": [...] }
+]
+```
+
+`elevation` = permukaan lantai itu relatif lantai 1 (m di ekspor). Semua koordinat z di dalam satu lantai (base tembok, ambang, `furniture.derived.base`, `floorLevel`) relatif lantai itu. Simpanan internal app (cm) menyimpan lantai aktif di field atas dan lantai lain di `storeys[i].data`; keduanya terbaca saat impor. Versi 3 = satu lantai tanpa `storeys`.
 
 ## road — jalan di depan kavling (opsional, simulasi)
 
@@ -82,6 +95,8 @@ Ruangan dibentuk otomatis dari siklus tembok tertutup. Data ruangan (nama, jenis
 | `ceilingHeight` | number | tinggi lantai ke plafon/bawah dak (untuk kanopi: tinggi pasang kanopi) |
 | `roof` | `"dak"` \| `"terbuka"` \| `"kanopi"` | penutup atas: dak/plafon, terbuka ke langit, atau kanopi bening (polikarbonat/kaca, dengan rangka gording ±1 m) |
 | `splitSides` | boolean | `false` (bawaan) = sisi segaris yang terpotong sambungan tembok (T) diukur sebagai satu sisi; `true` = per tembok. Hanya tampilan/pengeditan ukuran |
+| `floor` | `{ material, color, tile }` (opsional) | lantai: `keramik`, `granit`, `kayu`, `vinyl`, `beton`, `rumput`, `koral`, `paving`, `batu_alam`, `karpet`, `tanah`; warna `#rrggbb`; `tile` = ukuran ubin/papan |
+| `wallColor` | `#rrggbb` (opsional) | cat dinding sisi dalam ruangan |
 | `measured` | boolean | "Sudah diukur" |
 | `measuredDiagonals` | [number\|null, number\|null] \| null | diagonal hasil ukur: [barat daya→timur laut, tenggara→barat laut] |
 | `notes` | string | |
@@ -118,7 +133,7 @@ Bingkai lokal perabot: **x lokal = lebar**, **y lokal = dalam** (sisi belakang d
 | Field | Tipe | Arti |
 |---|---|---|
 | `id` | string | `f_…` |
-| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `zona_lantai`, `tangga`, `kotak` |
+| `type` | string | `kasur`, `sofa`, `sofa_l`, `kursi`, `meja`, `meja_tv`, `rak`, `drawer`, `lemari`, `meja_dapur`, `kulkas`, `mesin_cuci`, `wastafel`, `closet_duduk`, `closet_jongkok`, `bak_mandi`, `shower`, `zona_lantai`, `tangga`, `mobil`, `motor`, `sepeda`, `tanaman`, `pohon`, `ac`, `rak_sepatu`, `meja_rias`, `lemari_gantung`, `tandon`, `jemuran`, `meja_makan`, `kotak` |
 | `name` | string | nama bebas |
 | `x`, `y` | number | titik tengah tapak |
 | `rotation` | number | derajat, berlawanan jarum jam, 0–360 |
@@ -126,6 +141,7 @@ Bingkai lokal perabot: **x lokal = lebar**, **y lokal = dalam** (sisi belakang d
 | `elevation` | number | tinggi dasar dari lantai ruangan (mis. lemari gantung) |
 | `mirror` | boolean | cermin kiri-kanan (sisi L sofa, letak bak cuci, engsel kulkas) |
 | `params` | object | parameter per jenis, lihat tabel di bawah |
+| `color` | `#rrggbb` (opsional) | warna bagian utama (cat mobil, kain sofa, kayu lemari…); di ekspor, `derived.parts[].color` menandai potongan yang diwarnai |
 | `notes` | string | |
 | `derived` | object | **hanya di ekspor**: `{ base, parts }` |
 
@@ -147,7 +163,7 @@ Parameter (`params`). Yang bersatuan panjang ikut dikonversi cm↔m; jumlah & pi
 | `closet_duduk` | `tinggiDuduk` |
 | `bak_mandi` | `tebal` (tebal dinding bak) |
 | `shower` | `kaca` (0/1 sekat kaca) |
-| `tangga` | `bentuk`: 0 = lurus, 1 = L (bordes di sudut, belok kanan; `mirror` = belok kiri), 2 = U; `lebarTangga` (lebar jalur L/U, panjang); `bordes` (anak tangga sebelum bordes, 0 = otomatis); `massif`: 1 = beton di bawah, 2 = melayang beton (kantilever: injakan beton ±14 cm tanpa penopang, masuk 5 cm ke dinding di sisi tembok), 0 = melayang (rangka besi); `bahan` injakan: 0 = keramik, 1 = kayu; `pegangan`: 0 / 1 = sisi terbuka / 2 = dua sisi. `width × depth` = tapak, `height` = tinggi naik. Jumlah anak tangga = round(height / 17,5), naik mulai dari sisi depan (−y) |
+| `tangga` | `bentuk`: 0 = lurus, 1 = L (bordes di sudut, belok kanan; `mirror` = belok kiri), 2 = U; `lebarTangga` (lebar jalur L/U, panjang); `bordes` (anak tangga sebelum bordes, 0 = otomatis); `massif`: 1 = beton di bawah, 2 = melayang beton (kantilever: injakan beton ±14 cm tanpa penopang, masuk 5 cm ke dinding di sisi tembok), 0 = melayang (rangka besi); `bahan` injakan: 0 = keramik, 1 = kayu; `pegangan`: 0 / 1 = sisi terbuka / 2 = dua sisi; `kolong`: 0 = tertutup, 1 = kolong terbuka (bagian kedua L/U atau separuh atas tangga lurus jadi pelat bertingkat 15 cm, bordes jadi pelat), 2 = kolong jadi WC (dinding pembatas setinggi sisi bawah tangga, pintu, lantai keramik, kloset); `kloset`: 0 = duduk, 1 = jongkok. `width × depth` = tapak, `height` = tinggi naik. Jumlah anak tangga = round(height / 17,5), naik mulai dari sisi depan (−y) |
 | `zona_lantai` | `bahan`: 0 = rumput sintetis, 1 = batu koral/sikat, 2 = kerikil, 3 = deck kayu, 4 = keramik/granit, 5 = karpet, 6 = batu alam. Lapisan tipis di lantai (tinggi bawaan 2 cm), mis. strip rumput 1 m di dapur |
 
 `derived` (ekspor saja):
@@ -183,6 +199,5 @@ Skrip Blender (`tools/blender_import.py`) membangun tembok langsung dari `pieces
 Fitur berikut akan ditambahkan sebagai **field/array baru yang opsional**, sehingga file v1 tetap terbaca:
 
 - `materials` dan `room.finish` / `wall.finishLeft|Right` — material & warna.
-- `storeys: []` + `storey` di node/wall/room — lantai 2 (default lantai 1 bila tidak ada).
 - `roof: {}` — atap miring/genteng (penutup atas per ruangan sudah ada: `rooms[].roof`).
 - `lot.terrain` — profil jalan yang menanjak.

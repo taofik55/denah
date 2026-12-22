@@ -2,7 +2,7 @@
 // Dipasang di dalam <g transform="translate rotate scale(s,-s)">; garis memakai vector-effect non-scaling-stroke.
 import type { Furniture } from '../model/types';
 import { paramValue } from '../model/furniture';
-import { stairLayout, stairSteps } from '../geometry/stairs';
+import { stairLayout, stairSteps, stairWc } from '../geometry/stairs';
 
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
@@ -180,6 +180,16 @@ export function furnitureSymbol(f: Furniture): string {
         if (s.flight.axis === 'y') o.push(line(s.x0, s.flight.dir === 1 ? s.y1 : s.y0, s.x1, s.flight.dir === 1 ? s.y1 : s.y0));
         else o.push(line(s.flight.dir === 1 ? s.x1 : s.x0, s.y0, s.flight.dir === 1 ? s.x1 : s.x0, s.y1));
       }
+      // WC di kolong: area putus-putus, celah pintu, kloset.
+      const wc = stairWc(f);
+      if (wc) {
+        o.push(rect(wc.x0 + 2, wc.y0 + 2, wc.x1 - 2, wc.y1 - 2, 'fu-wc'));
+        const e = wc.door.edge;
+        o.push(e.along === 'x' ? line(wc.door.from, e.c, wc.door.to, e.c, 'fu-wc-door') : line(e.c, wc.door.from, e.c, wc.door.to, 'fu-wc-door'));
+        const { x, y, rot } = wc.closet;
+        if (rot === 0) o.push(ell(x, y - 6, 16, 22, 'fu-soft'), rect(x - 19, y + 14, x + 19, y + 30, 'fu-dark', 3));
+        else o.push(ell(x + 6, y, 22, 16, 'fu-soft'), rect(x - 30, y - 19, x - 14, y + 19, 'fu-dark', 3));
+      }
       const pth = L.path.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ');
       o.push(`<polyline class="fu-walk" points="${pth}"/>`);
       const [sx, sy] = L.path[0];
@@ -218,6 +228,83 @@ export function furnitureSymbol(f: Furniture): string {
       else grid(40, (x, y) => o.push(rect(x - 15, y - 13, x + 15, y + 13, 'fz-line', 6)));
       const body = o.join('');
       return f.mirror ? `<g transform="scale(-1,1)">${body}</g>` : body;
+    }
+    case 'mobil': {
+      // Badan membulat, kaca depan/belakang, atap, roda.
+      const kind = Math.round(P('jenis'));
+      const cab = [
+        [0.3, 0.76],
+        [0.2, 0.95],
+        [0.24, 0.94],
+        [0.24, 0.56],
+      ][Math.max(0, Math.min(3, kind))];
+      const yA = -d2 + D * cab[0];
+      const yB = -d2 + D * cab[1];
+      for (const yc of [-d2 + D * 0.17, d2 - D * 0.17])
+        for (const x of [-w2, w2 - 16]) o.push(rect(x, yc - D * 0.07, x + 16, yc + D * 0.07, 'fu-dark', 3));
+      o.push(rect(-w2 + 5, -d2, w2 - 5, d2, 'fu-body', Math.min(30, W * 0.2)));
+      o.push(rect(-w2 + 14, yA, w2 - 14, yA + D * 0.08, 'fu-water', 4));
+      o.push(rect(-w2 + 16, yA + D * 0.08, w2 - 16, yB - D * 0.06, 'fu-soft', 6));
+      o.push(rect(-w2 + 14, yB - D * 0.06, w2 - 14, yB, 'fu-water', 4));
+      if (kind === 3) o.push(rect(-w2 + 10, yB + 6, w2 - 10, d2 - 8, 'fu-dash'));
+      break;
+    }
+    case 'motor':
+    case 'sepeda': {
+      const r = f.type === 'motor' ? Math.min(28, D * 0.17) : Math.min(34, D * 0.2);
+      o.push(rect(-4, -d2, 4, -d2 + 2 * r, 'fu-dark', 3), rect(-4, d2 - 2 * r, 4, d2, 'fu-dark', 3));
+      if (f.type === 'motor') o.push(rect(-15, -d2 + r * 0.6, 15, d2 - r * 0.5, 'fu-body', 10), rect(-12, d2 - r * 2.2, 12, d2 - r * 0.6, 'fu-soft', 6));
+      else o.push(line(0, -d2 + r, 0, d2 - r));
+      o.push(line(-w2, -d2 + r + 3, w2, -d2 + r + 3, 'fu-line'));
+      break;
+    }
+    case 'tanaman':
+      o.push(ell(0, 0, w2 * 0.7, d2 * 0.7, 'fu-body'), ell(0, 0, w2, d2, 'fu-leaf'), ell(-w2 * 0.3, d2 * 0.2, w2 * 0.35, d2 * 0.35, 'fu-leaf'));
+      break;
+    case 'pohon':
+      o.push(ell(0, 0, w2, d2, 'fu-leaf'), ell(w2 * 0.25, -d2 * 0.2, w2 * 0.55, d2 * 0.55, 'fu-leaf'), ell(0, 0, Math.max(6, W * 0.06), Math.max(6, W * 0.06), 'fu-dark'));
+      break;
+    case 'ac':
+      o.push(rect(-w2, -d2, w2, d2, 'fu-dash'), line(-w2 + 4, -d2 + 3, w2 - 4, -d2 + 3));
+      break;
+    case 'rak_sepatu':
+      o.push(rect(-w2, -d2, w2, d2));
+      for (let i = 1; i < 4; i++) o.push(line(-w2 + (W * i) / 4, -d2, -w2 + (W * i) / 4, d2, 'fu-dash'));
+      break;
+    case 'meja_rias':
+      o.push(rect(-w2, -d2, w2, d2), rect(w2 - Math.min(40, W * 0.4), -d2, w2, d2, 'fu-dark'));
+      if (P('cermin') > 0) o.push(line(-w2 * 0.6, d2 - 1, w2 * 0.6, d2 - 1, 'fu-glass'));
+      break;
+    case 'lemari_gantung':
+      // Di atas bidang potong: garis putus-putus.
+      o.push(rect(-w2, -d2, w2, d2, 'fu-dash'), line(-w2, -d2, w2, d2, 'fu-dash'), line(-w2, d2, w2, -d2, 'fu-dash'));
+      break;
+    case 'tandon':
+      o.push(ell(0, 0, w2, d2, 'fu-body'), ell(0, 0, w2 * 0.35, d2 * 0.35, 'fu-dark'));
+      break;
+    case 'jemuran': {
+      o.push(rect(-w2, -d2, w2, d2, 'fu-dash'));
+      const n = Math.max(2, Math.round(P('tali')));
+      for (let i = 0; i < n; i++) {
+        const y = -d2 + 3 + ((D - 6) * (i + 0.5)) / n;
+        o.push(line(-w2, y, w2, y));
+      }
+      break;
+    }
+    case 'meja_makan': {
+      const n = Math.max(0, Math.round(P('kursi')));
+      const td = Math.max(50, D - 90);
+      [Math.ceil(n / 2), Math.floor(n / 2)].forEach((cnt, si) => {
+        const sy = si === 0 ? -1 : 1;
+        for (let i = 0; i < cnt; i++) {
+          const cx = -w2 + (W * (i + 0.5)) / cnt;
+          const y0 = sy * (td / 2 + 2);
+          const y1 = sy * (td / 2 + 42);
+          o.push(rect(cx - 20, Math.min(y0, y1), cx + 20, Math.max(y0, y1), 'fu-soft', 4));
+        }
+      });
+      o.push(rect(-w2, -td / 2, w2, td / 2));
+      break;
     }
     case 'kotak':
     default:
