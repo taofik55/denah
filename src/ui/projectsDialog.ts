@@ -1,6 +1,7 @@
 // Dialog proyek: pilih proyek, buat sandbox baru, ganti nama, hapus.
 import type { ProjectInfo } from '../model/projects';
-import type { SandboxOptions } from '../model/plan';
+import { fmtArea, fmtCm, type SandboxOptions } from '../model/plan';
+import { type LandSource, landArea, landSize } from '../model/lands';
 import { esc } from './dialogs';
 
 export function modal(html: string, wide = false): { wrap: HTMLElement; close: () => void } {
@@ -101,8 +102,28 @@ export function openProjectsDialog(a: ProjectsDialogActions) {
   });
 }
 
-/** Formulir sandbox baru. */
-export function promptSandbox(defaults: { name: string }): Promise<SandboxOptions | null> {
+/** Pilihan tanah untuk proyek baru: tanah tersimpan atau kavling proyek lain. */
+export interface LandChoice {
+  id: string;
+  group: string;
+  label: string;
+  land: LandSource;
+}
+
+/** Ringkasan tanah: luas, ukuran kotak, jalan. */
+export function landSummary(l: LandSource): string {
+  const [w, d] = landSize(l.polygon);
+  return `${fmtArea(landArea(l.polygon))} m² · ${fmtCm(w)} × ${fmtCm(d)} cm · ${l.polygon.length} titik${l.road ? ' · dengan jalan' : ''}`;
+}
+
+/** Formulir sandbox baru. lands = tanah yang bisa diikuti; selected = id tanah yang dipilih di awal. */
+export function promptSandbox(defaults: { name: string; lands?: LandChoice[]; selected?: string }): Promise<SandboxOptions | null> {
+  const lands = defaults.lands ?? [];
+  const groups = [...new Set(lands.map((l) => l.group))];
+  const landSel = groups
+    .map((g) => `<optgroup label="${esc(g)}">${lands.filter((l) => l.group === g).map((l) => `<option value="${esc(l.id)}" ${l.id === defaults.selected ? 'selected' : ''}>${esc(l.label)}</option>`).join('')}</optgroup>`)
+    .join('');
+  const start: 'rect' | 'land' | 'none' = lands.length && defaults.selected ? 'land' : 'rect';
   return new Promise((resolve) => {
     const { wrap, close } = modal(`
       <form>
@@ -110,11 +131,16 @@ export function promptSandbox(defaults: { name: string }): Promise<SandboxOption
         <label class="field"><span>Nama proyek</span><input name="name" type="text" value="${esc(defaults.name)}" required /></label>
         <div class="field"><span>Kavling</span>
           <div class="seg">
-            <button type="button" data-lot="rect" class="on">Persegi panjang</button>
+            <button type="button" data-lot="rect" class="${start === 'rect' ? 'on' : ''}">Persegi panjang</button>
+            ${lands.length ? `<button type="button" data-lot="land" class="${start === 'land' ? 'on' : ''}">Ikuti tanah</button>` : ''}
             <button type="button" data-lot="none">Tanpa kavling</button>
           </div>
         </div>
-        <div class="row" data-rect>
+        <div data-landrow ${start === 'land' ? '' : 'hidden'}>
+          <label class="field"><span>Tanah</span><select name="land">${landSel}</select></label>
+          <p class="hint" data-landinfo></p>
+        </div>
+        <div class="row" data-rect ${start === 'rect' ? '' : 'hidden'}>
           <label class="field"><span>Lebar x (cm)</span><input name="w" type="number" inputmode="decimal" step="any" value="1000" /></label>
           <label class="field"><span>Dalam y (cm)</span><input name="d" type="number" inputmode="decimal" step="any" value="1500" /></label>
         </div>
@@ -128,14 +154,24 @@ export function promptSandbox(defaults: { name: string }): Promise<SandboxOption
           <button type="submit" class="primary">Buat</button>
         </div>
       </form>`);
-    let lot: 'rect' | 'none' = 'rect';
+    let lot = start;
     const form = wrap.querySelector('form')!;
     const rectRow = wrap.querySelector<HTMLElement>('[data-rect]')!;
+    const landRow = wrap.querySelector<HTMLElement>('[data-landrow]')!;
+    const landSelect = form.elements.namedItem('land') as HTMLSelectElement | null;
+    const chosen = () => lands.find((l) => l.id === landSelect?.value) ?? null;
+    const showInfo = () => {
+      const c = chosen();
+      wrap.querySelector('[data-landinfo]')!.textContent = c ? `${landSummary(c.land)}. Kavling & jalan disalin; denah mulai kosong.` : '';
+    };
+    landSelect?.addEventListener('change', showInfo);
+    showInfo();
     wrap.querySelectorAll<HTMLButtonElement>('[data-lot]').forEach((b) =>
       b.addEventListener('click', () => {
-        lot = b.dataset.lot as 'rect' | 'none';
+        lot = b.dataset.lot as typeof lot;
         wrap.querySelectorAll('[data-lot]').forEach((x) => x.classList.toggle('on', x === b));
-        rectRow.hidden = lot === 'none';
+        rectRow.hidden = lot !== 'rect';
+        landRow.hidden = lot !== 'land';
       }),
     );
     let done = false;
@@ -152,7 +188,9 @@ export function promptSandbox(defaults: { name: string }): Promise<SandboxOption
       const w = val('w');
       const d = val('d');
       if (lot === 'rect' && !(w > 0 && d > 0)) return;
-      finish({ name, lot: lot === 'rect' ? { width: w, depth: d } : null, ceilingHeight: val('ceil'), wallThickness: val('wt') });
+      const land = lot === 'land' ? chosen()?.land ?? null : null;
+      if (lot === 'land' && !land) return;
+      finish({ name, lot: lot === 'rect' ? { width: w, depth: d } : null, land, ceilingHeight: val('ceil'), wallThickness: val('wt') });
     });
     wrap.querySelector('[data-act="cancel"]')!.addEventListener('click', () => finish(null));
     // Modal ditutup lewat Esc / ketuk luar → batal.

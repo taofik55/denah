@@ -1716,3 +1716,226 @@ kbd {
   align-items: center;
   gap: 4px;
 }
+
+/* Tanah tersimpan (panel Kavling) */
+.land-list {
+  margin: 8px 0;
+}
+.land-row {
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.land-row > div:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.land-row .muted {
+  font-size: 12px;
+}
+
+/* Dialog ekspor PDF */
+.dialog.pdf {
+  width: min(1180px, 100%);
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+}
+.pdf-dlg {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.pdf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pdf-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pdf-body {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 14px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.pdf-opts {
+  overflow-y: auto;
+  padding-right: 6px;
+  max-height: calc(100vh - 150px);
+}
+.pdf-opts fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 8px 0;
+  padding: 4px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pdf-opts legend {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0 4px;
+}
+.pdf-opts .chk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.pdf-opts .row {
+  display: flex;
+  gap: 8px;
+}
+.pdf-opts .row > .field {
+  flex: 1;
+  min-width: 0;
+}
+.pdf-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pdf-preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #e9e7e2;
+  border-radius: 8px;
+  padding: 8px;
+}
+.pdf-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.pdf-warn {
+  background: #fff3cd;
+  color: #6b4e00;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.pdf-sheet {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+.pdf-sheet svg {
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 210px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  background: #fff;
+}
+.pdf-foot {
+  margin-top: 10px;
+  align-items: center;
+}
+.pdf-foot .hint {
+  margin-right: auto;
+}
+.pdf-foot .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 820px) {
+  .pdf-body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .pdf-opts {
+    max-height: none;
+    overflow: visible;
+  }
+  .pdf-sheet svg {
+    max-height: none;
+  }
+}
+
+/* Ukur jarak (Alt + arahkan kursor ke objek lain) */
+.measure {
+  pointer-events: none;
+}
+.measure .m-from,
+.measure .m-to {
+  fill: none;
+  stroke: #e5484d;
+  stroke-width: 1;
+}
+.measure .m-to {
+  stroke-dasharray: 4 3;
+}
+.measure .m-line {
+  stroke: #e5484d;
+  stroke-width: 1.5;
+}
+.measure .m-guide {
+  stroke: #e5484d;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.measure .m-tag rect {
+  fill: #e5484d;
+}
+.measure .m-tag text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.v3d-measure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.v3d-measure span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #e5484d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.multi-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.multi-row {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+.multi-row .list-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}

@@ -296,6 +296,8 @@ export function openHelp() {
           <li>Ketuk benda untuk memilih; detailnya muncul di panel kanan (di HP: panel bawah).</li>
           <li>Seret titik sudut, perabot, atau bukaan untuk memindah. Ada magnet agar tetap lurus; tahan <kbd>Shift</kbd> untuk mengunci arah.</li>
           <li>Ketuk angka ukuran di denah untuk mengetik panjang baru.</li>
+          <li><kbd>Shift</kbd> + klik pintu/jendela/perabot untuk memilih beberapa sekaligus (2D & 3D), lalu seret salah satunya untuk menggeser semuanya.</li>
+          <li>Pilih satu benda, tahan <kbd>Alt</kbd>, arahkan kursor ke benda lain: jaraknya muncul (2D & 3D).</li>
           <li>Tembok terpilih: seret badannya untuk menggeser, tembok di ujungnya ikut memanjang/memendek.</li>
           <li>Salah? Tombol <b>Urungkan</b> di atas (${K('Ctrl', 'Z')}).</li>
         </ul>`,
@@ -346,6 +348,7 @@ export function openHelp() {
           <tr><td><kbd>R</kbd></td><td>Putar perabot 90°</td><td><kbd>Del</kbd></td><td>Hapus pilihan</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Selesai / batal</td><td><kbd>F</kbd></td><td>Paskan tampilan</td></tr>
           <tr><td><kbd>Spasi</kbd> + seret</td><td>Geser denah</td><td><kbd>?</kbd></td><td>Petunjuk ini</td></tr>
+          <tr><td><kbd>Shift</kbd> + klik</td><td>Pilih banyak</td><td><kbd>Alt</kbd> + arahkan</td><td>Lihat jarak</td></tr>
         </table>`,
       )}
       <p class="hint">Arah: x = barat→timur, y = selatan→utara. Satuan input cm, file ekspor meter.</p>

@@ -2,6 +2,8 @@
 import type { Compass, FenceStyle, FloorMaterial, Furniture, FurnitureType, Opening, OpeningType, Plan, Road, RoofType, Room, RoomType, Wall } from '../model/types';
 import { alongOptions, defaultRoad, gradePct, roadGeom } from '../geometry/road';
 import type { ProjectKind } from '../model/projects';
+import { type Lands, applyLand } from '../model/lands';
+import { landSummary, promptName } from './projectsDialog';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST, PAINT_MAT, paramValue, paramVisible } from '../model/furniture';
 import { defaultFurnitureName, getFurniture, normAngle, updateFurniture, furnitureBase } from '../geometry/furniture';
 import { isSpiral, spiralLayout, stairInfo, stairVoidBox, stairWc } from '../geometry/stairs';
@@ -91,6 +93,18 @@ function sideName(a: V, b: V): string {
 export function deleteSelection(store: Store): void {
   const s = store.selection;
   if (!s) return;
+  if (store.extra.length) {
+    const all = store.picked;
+    const ops = new Set(all.filter((x) => x.kind === 'opening').map((x) => x.id));
+    const furn = new Set(all.filter((x) => x.kind === 'furniture').map((x) => x.id));
+    store.commit((p) => {
+      p.openings = p.openings.filter((o) => !ops.has(o.id));
+      p.furniture = p.furniture.filter((f) => !furn.has(f.id));
+    });
+    store.select(null);
+    toast(`${all.length} objek dihapus. Ctrl+Z untuk membatalkan.`, 'ok');
+    return;
+  }
   store.commit((p) => {
     if (s.kind === 'wall') deleteWall(p, s.id);
     else if (s.kind === 'node') deleteNode(p, s.id);
@@ -109,7 +123,7 @@ export class Panel {
     private store: Store,
     private editor: Editor2D,
     private walk: WalkPanel,
-    private ctx: { kind: () => ProjectKind },
+    private ctx: { kind: () => ProjectKind; lands?: Lands; newProjectOnLand?: (landId?: string) => void },
   ) {
     // Panel tidak digambar ulang di tiap gerakan seret; sekali lagi saat seret selesai.
     store.subscribe(() => {
@@ -144,6 +158,69 @@ export class Panel {
 
   private click(a: string, fn: (v: string, el: HTMLElement) => void) {
     this.handlers.set(`click:${a}`, fn);
+  }
+
+  /** Bagian Kavling tetap terbuka setelah menyimpan/memakai tanah. */
+  private landsOpen = false;
+
+  /** Tanah tersimpan: simpan kavling ini, pakai tanah lain, atau mulai proyek baru di atasnya. */
+  private landsHtml(hasLot: boolean, sandbox: boolean): string {
+    const saved = this.ctx.lands?.list() ?? [];
+    const rows = saved
+      .map(
+        (l) => `<div class="land-row">
+          <div><b>${esc(l.name)}</b><span class="muted">${esc(landSummary(l))}</span></div>
+          <div class="row">
+            ${sandbox ? `<button type="button" data-a="landuse" data-v="${l.id}" title="Ganti kavling & jalan denah ini dengan tanah ini">Pakai</button>` : ''}
+            <button type="button" data-a="landnew" data-v="land:${l.id}" title="Buat sandbox baru di tanah ini">Proyek baru</button>
+            <button type="button" class="icon danger" data-a="landdel" data-v="${l.id}" aria-label="Hapus tanah ${esc(l.name)}">×</button>
+          </div>
+        </div>`,
+      )
+      .join('');
+    return `
+      ${
+        hasLot
+          ? `<div class="row">
+              <button type="button" class="primary" data-a="landsave" title="Simpan bentuk kavling & jalan untuk dipakai proyek lain">Simpan tanah ini</button>
+              <button type="button" data-a="landnew" title="Sandbox baru dengan kavling & jalan yang sama, denah kosong">Proyek baru di tanah ini</button>
+            </div>`
+          : ''
+      }
+      ${saved.length ? `<div class="land-list"><p class="hint">Tanah tersimpan (bisa dipilih saat membuat sandbox baru):</p>${rows}</div>` : ''}`;
+  }
+
+  private bindLands() {
+    const lands = this.ctx.lands;
+    this.el.querySelector('details[data-lands]')?.addEventListener('toggle', (e) => (this.landsOpen = (e.target as HTMLDetailsElement).open));
+    if (!lands) return;
+    this.click('landsave', async () => {
+      const plan = this.store.plan;
+      const name = await promptName('Simpan tanah', plan.meta.name ? `Tanah ${plan.meta.name}` : 'Tanah');
+      if (!name) return;
+      const exists = lands.list().some((l) => l.name === name.trim());
+      if (exists && !confirm(`Tanah "${name}" sudah ada. Timpa dengan kavling ini?`)) return;
+      const l = lands.save(name, plan);
+      if (!l) return toast('Gagal menyimpan tanah.', 'error');
+      this.landsOpen = true;
+      this.render();
+      toast(`Tanah "${l.name}" disimpan (${landSummary(l)}). Pilih saat membuat sandbox baru.`, 'ok');
+    });
+    this.click('landnew', (v) => this.ctx.newProjectOnLand?.(v || undefined));
+    this.click('landuse', (id) => {
+      const l = lands.get(id);
+      if (!l) return;
+      this.landsOpen = true;
+      this.commit((p) => applyLand(p, l));
+      toast(`Kavling diganti dengan "${l.name}". Batalkan dengan Undo.`, 'ok');
+    });
+    this.click('landdel', (id) => {
+      const l = lands.get(id);
+      if (!l || !confirm(`Hapus tanah tersimpan "${l.name}"? Proyek yang sudah memakainya tidak berubah.`)) return;
+      lands.remove(id);
+      this.landsOpen = true;
+      this.render();
+    });
   }
 
   private roadHtml(plan: Plan): string {
@@ -235,6 +312,7 @@ export class Panel {
     }
     const s = this.store.selection;
     const plan = this.store.plan;
+    if (this.store.extra.length) return this.renderMulti(plan);
     if (s?.kind === 'room') {
       const r = plan.rooms.find((x) => x.id === s.id);
       if (r) return this.renderRoom(plan, r);
@@ -256,6 +334,43 @@ export class Panel {
       if (f) return this.renderFurniture(plan, f);
     }
     this.renderOverview(plan);
+  }
+
+  // ------------------------------------------------------------ banyak pilihan
+
+  private renderMulti(plan: Plan) {
+    const rows = this.store.picked
+      .map((x, i) => {
+        let name = '';
+        let info = '';
+        if (x.kind === 'opening') {
+          const o = getOpening(plan, x.id);
+          if (!o) return '';
+          name = OPENING_TYPES[o.type].label;
+          info = `${fmtCm(o.width)} × ${fmtCm(o.head - o.sill)} cm · ambang ${fmtCm(o.sill)}`;
+        } else if (x.kind === 'furniture') {
+          const f = getFurniture(plan, x.id);
+          if (!f) return '';
+          name = f.name;
+          info = `${fmtCm(f.width)} × ${fmtCm(f.depth)} cm`;
+        }
+        return `<div class="multi-row"><button type="button" class="list-item" data-a="mone" data-v="${x.kind}:${x.id}" title="Pilih ini saja"><span>${esc(name)}${i === 0 ? ' <small>(utama)</small>' : ''}</span><small>${info}</small></button>` +
+          `<button type="button" class="icon" data-a="moff" data-v="${x.kind}:${x.id}" aria-label="Lepas ${esc(name)} dari pilihan">×</button></div>`;
+      })
+      .join('');
+    this.el.innerHTML = `
+      <h2>${this.store.picked.length} objek dipilih</h2>
+      <div class="multi-list">${rows}</div>
+      <p class="hint">Seret salah satu objek (di 2D atau 3D) untuk menggeser semuanya bersama. Pintu/jendela bergeser sepanjang temboknya masing-masing; di 3D jendela/ventilasi juga bisa naik-turun. Shift+klik untuk menambah/melepas. Tahan Alt sambil mengarahkan kursor untuk melihat jarak dari objek utama.</p>
+      <div class="row"><button type="button" data-a="mclear">Lepas pilihan</button><button type="button" class="danger" data-a="mdel">Hapus semua</button></div>`;
+    const parse = (v: string) => {
+      const [kind, id] = v.split(':');
+      return { kind: kind as 'opening' | 'furniture', id };
+    };
+    this.click('mone', (v) => this.store.select(parse(v)));
+    this.click('moff', (v) => this.store.toggle(parse(v)));
+    this.click('mclear', () => this.store.select(null));
+    this.click('mdel', () => deleteSelection(this.store));
   }
 
   // ------------------------------------------------------------ ringkasan
@@ -359,8 +474,9 @@ export class Panel {
           <button type="button" data-a="stadd" data-v="empty">+ Lantai kosong</button>
         </div>
       </details>
-      <details>
+      <details ${this.landsOpen ? 'open' : ''} data-lands>
         <summary>Kavling (cm)</summary>
+        ${this.landsHtml(lp.length >= 3, sandbox)}
         ${fitHtml}
         ${plan.lot.follow ? '<p class="hint">Titik kavling dihitung otomatis dari bangunan. Matikan <b>Ikuti bangunan otomatis</b> untuk mengubahnya manual.</p>' : lotHtml}
       </details>
@@ -369,6 +485,7 @@ export class Panel {
         ${this.roadHtml(plan)}
       </details>`;
     this.bindRoad(plan);
+    this.bindLands();
     this.click('room', (id) => this.store.select({ kind: 'room', id }));
     this.click('furn', (id) => this.store.select({ kind: 'furniture', id }));
     this.click('lotrect', () => {

@@ -8,7 +8,7 @@ import { centroid } from '../geometry/polygon';
 import { roomAtPoint, roomCenterPolygon, roomInnerPolygon, roomsOfWall, edgeWallMap } from '../geometry/rooms';
 import { WallLayout, leafHead, recessOf, updateOpening, wallLayout } from '../geometry/openings';
 import { getOpening, getWall, openingStartFromA, runBounds, setOpeningStartFromA, wallRun } from '../geometry/walls';
-import { DEFAULT_FENCE, OPENING_TYPES } from '../model/plan';
+import { DEFAULT_FENCE, OPENING_TYPES, fmtCm } from '../model/plan';
 import { FurnMat, furnitureBase, furnitureCorners, furnitureParts } from '../geometry/furniture';
 import { V3, boundaryPolygon, roadGeom } from '../geometry/road';
 import { activeElevation, activeIndex, allStoreys } from '../model/storeys';
@@ -16,6 +16,9 @@ import { type StairVoid, stairVoids, voidHoles } from '../geometry/stairs';
 import { PAINT_MAT } from '../model/furniture';
 import { floorMaterialInfo } from '../model/plan';
 import { floorPattern } from './floorPattern';
+import { type Gap3, type P3, measure3d } from '../geometry/measure';
+import { type GroupDelta, type GroupStart, applyGroupMove, clampGroupMove, groupStart, movesVertically } from '../geometry/group';
+import { toast } from './dialogs';
 
 const M = 0.01; // cm → m
 /** Koordinat denah (x timur, y utara, z atas; cm) → three.js (Y atas; m). */
@@ -124,6 +127,27 @@ export class View3D {
     sy: number;
     moved: boolean;
   } | null = null;
+  /** Seret beberapa objek terpilih sekaligus: di bidang tembok (pegang bukaan) atau di lantai (pegang perabot). */
+  private gdrag: {
+    pick: { kind: 'opening' | 'furniture'; id: string };
+    wall: WallLayout | null;
+    floorY: number;
+    from: { x: number; y: number; z: number };
+    start: GroupStart;
+    last: GroupDelta;
+    vertical: boolean;
+    sx: number;
+    sy: number;
+    moved: boolean;
+  } | null = null;
+  /** Ukur jarak (Alt + arahkan kursor). */
+  private hover: Selection = null;
+  private altDown = false;
+  private measureGrp = new THREE.Group();
+  private measureEl!: HTMLElement;
+  private measureLabels: { at: THREE.Vector3; el: HTMLElement }[] = [];
+  private measureMat = new THREE.LineBasicMaterial({ color: 0xe5484d, depthTest: false, transparent: true });
+  private guideMat = new THREE.LineDashedMaterial({ color: 0xe5484d, depthTest: false, transparent: true, dashSize: 0.06, gapSize: 0.05 });
   private framed = false;
   onStateChange: (() => void) | null = null;
   /** Dipanggil setelah bukaan selesai diseret (untuk notifikasi). */
@@ -155,11 +179,14 @@ export class View3D {
       <div class="joy" hidden><div class="joy-knob"></div></div>
       <div class="v3d-help" hidden>Seret untuk melihat sekeliling · WASD/panah untuk jalan</div>`;
     this.canvasWrap = root.querySelector('.v3d-canvas')!;
+    this.measureEl = document.createElement('div');
+    this.measureEl.className = 'v3d-measure';
     this.joy = root.querySelector('.joy')!;
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true });
       this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       this.canvasWrap.appendChild(this.renderer.domElement);
+      this.canvasWrap.appendChild(this.measureEl);
     } catch (e) {
       console.error(e);
       this.canvasWrap.innerHTML = '<p class="empty">WebGL tidak tersedia di perangkat ini, tampilan 3D tidak bisa dibuka.</p>';
@@ -171,6 +198,7 @@ export class View3D {
     this.scene.add(sun);
     this.scene.add(this.content);
     this.scene.add(this.handles);
+    this.scene.add(this.measureGrp);
     this.camera.position.set(-6, 12, 12);
     this.initMaterials();
 
@@ -182,13 +210,18 @@ export class View3D {
       // Capture: dijalankan sebelum OrbitControls, supaya kamera bisa dimatikan saat menyeret bukaan.
       el.addEventListener('pointerdown', (e) => this.onDown(e), { capture: true });
       el.addEventListener('pointerleave', () => {
-        if (!this.drag) el.style.cursor = '';
+        if (!this.drag && !this.gdrag) el.style.cursor = '';
+        if (this.hover) {
+          this.hover = null;
+          this.updateMeasure();
+        }
       });
       el.addEventListener('pointermove', (e) => this.onMove(e));
       el.addEventListener('pointerup', (e) => this.onUp(e));
       el.addEventListener('pointercancel', () => {
         this.looking = null;
         this.endDrag(true);
+        this.endGroupDrag(true);
       });
       new ResizeObserver(() => this.resize()).observe(this.canvasWrap);
     }
@@ -216,7 +249,18 @@ export class View3D {
     this.initJoystick();
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.setAlt(false);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Alt') return;
+      if (this.store.selection && this.visible) e.preventDefault();
+      this.setAlt(true);
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Alt') this.setAlt(false);
+    });
 
     store.subscribe((reason) => {
       if (reason === 'plan') this.dirty = true;
@@ -354,6 +398,7 @@ export class View3D {
     const act = activeIndex(plan);
     this.activeElev = activeElevation(plan);
     this.handles.position.y = this.activeElev * M;
+    this.measureGrp.position.y = this.activeElev * M;
     const storeys = allStoreys(plan);
     const voids = storeys.map((s) => stairVoids(s.plan));
     for (const { storey, index, plan: sp } of storeys) {
@@ -779,13 +824,32 @@ export class View3D {
     return m;
   }
 
-  /** Gambar tampilan 3D saat ini sebagai data URL PNG (null bila kanvas tidak terlihat). */
-  capture(): string | null {
+  /**
+   * Gambar tampilan 3D saat ini sebagai data URL PNG. Dengan `w`/`h` dirender
+   * sementara pada ukuran itu (sudut pandang kamera sama, bidang pandang
+   * melebar), lalu kanvas dikembalikan. Null bila tidak ada renderer.
+   */
+  capture(w?: number, h?: number): string | null {
     if (!this.renderer) return null;
     const c = this.renderer.domElement;
-    if (!c.clientWidth || !c.clientHeight) return null;
-    this.renderer.render(this.scene, this.camera);
-    return c.toDataURL('image/png');
+    if (!w || !h) {
+      if (!c.clientWidth || !c.clientHeight) return null;
+      this.renderer.render(this.scene, this.camera);
+      return c.toDataURL('image/png');
+    }
+    const ratio = this.renderer.getPixelRatio();
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.render(this.scene, this.camera);
+      return c.toDataURL('image/png');
+    } finally {
+      this.renderer.setPixelRatio(ratio);
+      this.resize();
+      this.needsRender = true;
+    }
   }
 
   /** Kanopi bening: lembar tembus cahaya + rangka (gording tiap ±1 m searah sisi pendek). */
@@ -874,17 +938,18 @@ export class View3D {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.userData.baseMat) return;
       const s = m.userData.sel as Selection;
-      const on = !!sel && !!s && s.kind === sel.kind && s.id === sel.id;
+      const on = !!sel && !!s && this.store.isSelected(s);
       m.material = on ? this.hiMat : m.userData.baseMat;
     });
     this.updateHandles();
+    this.updateMeasure();
     this.needsRender = true;
   }
 
   private updateHandles() {
     this.handles.clear();
     const sel = this.store.selection;
-    if (sel?.kind !== 'opening') return;
+    if (sel?.kind !== 'opening' || this.store.extra.length) return;
     const plan = this.store.plan;
     const op = getOpening(plan, sel.id);
     const w = op && getWall(plan, op.wallId);
@@ -1042,6 +1107,7 @@ export class View3D {
     if (this.needsRender) {
       this.needsRender = false;
       this.renderer.render(this.scene, this.camera);
+      this.placeMeasureLabels();
     }
   };
 
@@ -1099,8 +1165,7 @@ export class View3D {
   }
 
   /** Pintu & bukaan tanpa daun tetap di lantai; jendela, ventilasi, roster, glass block bisa digeser naik-turun. */
-  private static movesVertically = (type: string) =>
-    type === 'jendela' || type === 'ventilasi' || type === 'roster' || type === 'glass_block' || type === 'lekukan' || type === 'exhaust';
+  private static movesVertically = movesVertically;
 
   private onDown(e: PointerEvent) {
     this.downAt = { x: e.clientX, y: e.clientY };
@@ -1123,6 +1188,10 @@ export class View3D {
     }
     const hit = this.pick(e);
     const sel = hit?.object.userData.sel as Selection | undefined;
+    // Beberapa objek terpilih: pegang salah satunya untuk menggeser semuanya (Shift+klik = tambah/lepas, bukan seret).
+    if (!e.shiftKey && (sel?.kind === 'opening' || sel?.kind === 'furniture') && this.store.extra.length && this.store.isSelected(sel)) {
+      if (this.beginGroupDrag(e, sel)) return;
+    }
     // Hanya bukaan yang sudah terpilih yang bisa diseret; bukaan lain tetap bisa dipakai untuk orbit kamera.
     const cur = this.store.selection;
     if (sel?.kind === 'opening' && cur?.kind === 'opening' && cur.id === sel.id) {
@@ -1160,15 +1229,26 @@ export class View3D {
       this.dragMove(e);
       return;
     }
+    if (this.gdrag) {
+      this.groupMove(e);
+      return;
+    }
     if (!e.buttons && this.renderer) {
+      const s = this.pick(e)?.object.userData.sel as Selection | undefined;
+      if (JSON.stringify(s ?? null) !== JSON.stringify(this.hover) || e.altKey !== this.altDown) {
+        this.hover = s ?? null;
+        this.altDown = e.altKey;
+        this.updateMeasure();
+      }
       const edge = this.pickHandle(e);
       if (edge) {
         this.renderer.domElement.style.cursor = EDGE_CURSOR[edge];
         return;
       }
-      const s = this.pick(e)?.object.userData.sel as Selection | undefined;
       const cur = this.store.selection;
-      const grabbable = s?.kind === 'opening' && cur?.kind === 'opening' && cur.id === s.id;
+      const grabbable =
+        (s?.kind === 'opening' && cur?.kind === 'opening' && cur.id === s.id) ||
+        ((s?.kind === 'opening' || s?.kind === 'furniture') && this.store.extra.length > 0 && this.store.isSelected(s));
       this.renderer.domElement.style.cursor = grabbable ? 'grab' : s ? 'pointer' : '';
     }
     if (this.camMode === 'walk' && this.looking) {
@@ -1287,6 +1367,14 @@ export class View3D {
   }
 
   private onUp(e: PointerEvent) {
+    if (this.gdrag) {
+      const g = this.gdrag;
+      this.endGroupDrag();
+      this.downAt = null;
+      if (g.moved) this.onDragged?.(`${this.store.picked.length} objek digeser bersama.`);
+      else this.store.select(g.pick); // ketuk tanpa menggeser = pilih objek itu saja
+      return;
+    }
     if (this.drag) {
       const { moved, edge } = this.drag;
       this.endDrag();
@@ -1327,7 +1415,171 @@ export class View3D {
       if (pt) this.onPaste?.(wallId, { x: pt.x / M, y: -pt.z / M });
       return;
     }
-    this.store.select(hit ? (hit.object.userData.sel as Selection) : null);
+    const picked = hit ? (hit.object.userData.sel as Selection) : null;
+    if (e.shiftKey && picked) {
+      const multi = this.store.toggle(picked);
+      const n = this.store.picked.length;
+      if (!multi) toast('Pilih banyak hanya untuk pintu/jendela/bukaan dan perabot.', 'warn');
+      else if (n === 2) toast(`${n} objek dipilih. Seret salah satunya untuk menggeser bersama · Shift+klik lagi untuk melepas.`, 'ok');
+      return;
+    }
+    this.store.select(picked);
+  }
+
+  // ------------------------------------------------------------ geser beberapa objek
+
+  private beginGroupDrag(e: PointerEvent, sel: { kind: 'opening' | 'furniture'; id: string }): boolean {
+    const plan = this.store.plan;
+    let wall: WallLayout | null = null;
+    let from: { x: number; y: number; z: number } | null = null;
+    let floorY = 0;
+    let vertical = false;
+    if (sel.kind === 'opening') {
+      const op = getOpening(plan, sel.id);
+      const w = op && getWall(plan, op.wallId);
+      if (!op || !w) return false;
+      wall = wallLayout(plan, w);
+      const q = this.pointOnWall(e, wall);
+      if (!q) return false;
+      from = { x: q.u, y: 0, z: q.z };
+      vertical = movesVertically(op.type);
+    } else {
+      const f = plan.furniture.find((x) => x.id === sel.id);
+      if (!f) return false;
+      floorY = this.activeElev + furnitureBase(plan, f);
+      const p = this.pointOnFloor(e, floorY);
+      if (!p) return false;
+      from = { x: p.x, y: p.y, z: 0 };
+    }
+    this.gdrag = {
+      pick: sel,
+      wall,
+      floorY,
+      from,
+      start: groupStart(plan, this.store.picked),
+      last: { d: { x: 0, y: 0 }, dz: 0 },
+      vertical,
+      sx: e.clientX,
+      sy: e.clientY,
+      moved: false,
+    };
+    if (this.controls) this.controls.enabled = false;
+    (e.target as Element).setPointerCapture(e.pointerId);
+    return true;
+  }
+
+  private pointOnFloor(e: { clientX: number; clientY: number }, z: number): V | null {
+    const ray = this.raycast(e);
+    const hit = ray?.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -z * M), new THREE.Vector3());
+    return hit ? { x: hit.x / M, y: -hit.z / M } : null;
+  }
+
+  private groupMove(e: PointerEvent) {
+    const g = this.gdrag!;
+    if (!g.moved) {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) return;
+      g.moved = true;
+      this.store.beginTransient();
+      if (this.renderer) this.renderer.domElement.style.cursor = 'grabbing';
+    }
+    let target: GroupDelta;
+    if (g.wall) {
+      const q = this.pointOnWall(e, g.wall);
+      if (!q) return;
+      const du = q.u - g.from.x;
+      target = { d: scale(g.wall.dir, du), dz: g.vertical ? q.z - g.from.z : 0 };
+    } else {
+      const p = this.pointOnFloor(e, g.floorY);
+      if (!p) return;
+      target = { d: { x: p.x - g.from.x, y: p.y - g.from.y }, dz: 0 };
+    }
+    const m = clampGroupMove(this.store.plan, g.start, g.last, target);
+    g.last = m;
+    this.store.updateTransient((p) => void applyGroupMove(p, g.start, m));
+  }
+
+  private endGroupDrag(cancel = false) {
+    const g = this.gdrag;
+    if (!g) return;
+    this.gdrag = null;
+    if (this.controls) this.controls.enabled = this.camMode !== 'walk';
+    if (this.renderer) this.renderer.domElement.style.cursor = '';
+    if (!g.moved) return;
+    if (cancel) this.store.cancelTransient();
+    else this.store.endTransient(this.onBeforeDragCommit ?? undefined);
+  }
+
+  // ------------------------------------------------------------ ukur jarak (Alt)
+
+  private setAlt(on: boolean) {
+    if (this.altDown === on) return;
+    this.altDown = on;
+    this.updateMeasure();
+  }
+
+  /** Gambar ulang garis jarak antara pilihan utama dan objek di bawah kursor (bila Alt ditahan). */
+  private updateMeasure() {
+    for (const c of [...this.measureGrp.children]) {
+      this.measureGrp.remove(c);
+      (c as THREE.LineSegments).geometry?.dispose();
+    }
+    this.measureEl.replaceChildren();
+    this.measureLabels = [];
+    this.needsRender = true;
+    const a = this.store.selection;
+    const b = this.hover;
+    if (!this.altDown || !a || !b || this.drag || this.gdrag || (a.kind === b.kind && a.id === b.id)) return;
+    const gaps = measure3d(this.store.plan, a, b);
+    const cam = { x: this.camera.position.x / M, y: -this.camera.position.z / M };
+    const lines: THREE.Vector3[] = [];
+    const guides: THREE.Vector3[] = [];
+    const at = (p: P3, g: Gap3) => {
+      let x = p.x;
+      let y = p.y;
+      if (g.face) {
+        // Geser ke muka tembok yang menghadap kamera.
+        const side = (cam.x - p.x) * g.face.n.x + (cam.y - p.y) * g.face.n.y >= 0 ? 1 : -1;
+        x += g.face.n.x * g.face.off * side;
+        y += g.face.n.y * g.face.off * side;
+      }
+      return P(x, y, p.z);
+    };
+    for (const g of gaps) {
+      const A = at(g.a, g);
+      const B = at(g.b, g);
+      lines.push(A, B);
+      for (const [p, q] of g.guides) guides.push(at(p, g), at(q, g));
+      const el = document.createElement('span');
+      el.textContent = `${fmtCm(g.len)} cm`;
+      this.measureEl.appendChild(el);
+      this.measureLabels.push({ at: A.clone().add(B).multiplyScalar(0.5), el });
+    }
+    if (lines.length) {
+      const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), this.measureMat);
+      seg.renderOrder = 20;
+      this.measureGrp.add(seg);
+    }
+    if (guides.length) {
+      const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(guides), this.guideMat);
+      seg.computeLineDistances();
+      seg.renderOrder = 20;
+      this.measureGrp.add(seg);
+    }
+  }
+
+  /** Letakkan label jarak (HTML) di titik tengah tiap garis pada layar. */
+  private placeMeasureLabels() {
+    if (!this.measureLabels.length || !this.renderer) return;
+    const c = this.renderer.domElement;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    for (const { at, el } of this.measureLabels) {
+      const v = at.clone().add(this.measureGrp.position).project(this.camera);
+      const hide = v.z > 1 || v.z < -1;
+      el.style.display = hide ? 'none' : '';
+      el.style.left = `${((v.x + 1) / 2) * w}px`;
+      el.style.top = `${((1 - v.y) / 2) * h}px`;
+    }
   }
 
   private initJoystick() {

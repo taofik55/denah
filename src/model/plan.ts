@@ -1,4 +1,5 @@
 import type { FenceSpec, FenceStyle, FloorMaterial, Lot, OpeningType, Plan, RoofType, RoomType } from './types';
+import { type LandSource, applyLand } from './lands';
 
 export const SCHEMA_VERSION = 4;
 
@@ -128,6 +129,8 @@ export interface SandboxOptions {
   name: string;
   /** Ukuran kavling (cm). null = tanpa kavling. */
   lot: { width: number; depth: number } | null;
+  /** Tanah tersimpan / tanah proyek lain: menggantikan lot persegi (kavling + jalan disalin). */
+  land?: LandSource | null;
   ceilingHeight?: number;
   wallThickness?: number;
 }
@@ -137,6 +140,7 @@ export function sandboxPlan(o: SandboxOptions): Plan {
   const p = emptyPlan();
   p.meta.name = o.name;
   p.lot = o.lot ? rectLot(o.lot.width, o.lot.depth) : { polygon: [] };
+  if (o.land) applyLand(p, o.land);
   if (o.ceilingHeight && o.ceilingHeight > 0) p.settings.defaultCeilingHeight = o.ceilingHeight;
   if (o.wallThickness && o.wallThickness > 0) p.settings.defaultWallThickness = o.wallThickness;
   return p;

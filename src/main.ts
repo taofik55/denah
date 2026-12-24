@@ -5,9 +5,11 @@ import { buildSamplePlan } from './model/sample';
 import { exportJSON, importJSON } from './model/serialize';
 import type { FurnitureType, OpeningType, Plan } from './model/types';
 import { Projects, TANJUNGSARI_ID, safeStorage } from './model/projects';
+import { Lands, landFromPlan } from './model/lands';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST } from './model/furniture';
 import { getFurniture, updateFurniture, normAngle } from './geometry/furniture';
-import { openProjectsDialog, promptName, promptSandbox } from './ui/projectsDialog';
+import { type LandChoice, openProjectsDialog, promptName, promptSandbox } from './ui/projectsDialog';
+import { openPdfDialog } from './ui/pdfDialog';
 import { fromAngle } from './geometry/vec';
 import { Editor2D, Tool } from './ui/editor2d';
 import { View3D } from './ui/view3d';
@@ -27,6 +29,7 @@ document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.insertA
 // ---------------------------------------------------------------- proyek
 
 const projects = new Projects(safeStorage());
+const lands = new Lands(safeStorage());
 let projectId = projects.currentId();
 
 const saverFor = (id: string) => (plan: Plan) => {
@@ -48,7 +51,11 @@ const store = new Store(loadProjectPlan(projectId), saverFor(projectId));
 const editor = new Editor2D($('#view2d'), store);
 const view3d = new View3D($('#view3d'), store);
 const walk = new WalkPanel(store, editor);
-const panel = new Panel($('#panel'), store, editor, walk, { kind: projectKind });
+const panel = new Panel($('#panel'), store, editor, walk, {
+  kind: projectKind,
+  lands,
+  newProjectOnLand: (landId?: string) => void createSandbox(undefined, undefined, landId ?? `proj:${projectId}`),
+});
 editor.thickness = store.plan.settings.defaultWallThickness;
 view3d.onDragged = (msg) => toast(msg, 'ok');
 view3d.onBeforeDragCommit = (p) => editor.refitFurniture(p);
@@ -99,11 +106,26 @@ function switchProject(id: string) {
   toast(`Proyek "${projects.get(id)?.name}" dibuka.`, 'ok');
 }
 
-async function createSandbox(plan?: Plan, name?: string) {
+/** Tanah yang bisa diikuti proyek baru: tanah tersimpan + kavling tiap proyek (yang punya kavling). */
+function landChoices(): LandChoice[] {
+  const out: LandChoice[] = lands.list().map((l) => ({ id: `land:${l.id}`, group: 'Tanah tersimpan', label: l.name, land: { polygon: l.polygon, road: l.road } }));
+  for (const info of projects.list()) {
+    const plan = info.id === projectId ? store.plan : projects.loadPlan(info.id);
+    const land = plan && landFromPlan(plan);
+    if (land) out.push({ id: `proj:${info.id}`, group: 'Kavling proyek', label: `${info.name}${info.id === projectId ? ' (sedang dibuka)' : ''}`, land });
+  }
+  return out;
+}
+
+/** Sandbox baru. landId = tanah yang dipilih di awal ("land:…" / "proj:…"); bawaan = kavling proyek yang sedang dibuka. */
+async function createSandbox(plan?: Plan, name?: string, landId?: string) {
   let p = plan;
   let n = name;
   if (!p) {
-    const o = await promptSandbox({ name: `Sandbox ${projects.list().length}` });
+    const choices = landChoices();
+    const want = landId ?? `proj:${projectId}`;
+    const selected = choices.find((c) => c.id === want)?.id ?? choices[0]?.id;
+    const o = await promptSandbox({ name: `Sandbox ${projects.list().length}`, lands: choices, selected });
     if (!o) return;
     p = sandboxPlan(o);
     n = o.name;
@@ -514,6 +536,7 @@ const actions: Record<string, () => void | Promise<void>> = {
     editor.fit();
     toast(`${spec.name} ${spec.width}×${spec.depth} cm dibuat. Pasang pintu & jendela lewat alat Pintu & jendela.`, 'ok', 5000);
   },
+  'export-pdf': () => openPdfDialog(store.plan, { capture3d: () => view3d.capture(1800, 1100) }),
   'export-file': () => {
     const blob = new Blob([exportJSON(store.plan)], { type: 'application/json' });
     const a = document.createElement('a');

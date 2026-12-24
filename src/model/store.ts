@@ -6,12 +6,18 @@ import { fitLotToBuilding } from '../geometry/outline';
 const MAX_HISTORY = 200;
 
 export type Reason = 'plan' | 'selection' | 'project';
+export type Picked = Exclude<Selection, null>;
+const same = (a: Selection, b: Selection) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+/** Jenis objek yang bisa dipilih bersama (Shift+klik) dan digeser sekaligus. */
+export const MULTI_KINDS = new Set<Picked['kind']>(['opening', 'furniture']);
 type Listener = (reason: Reason) => void;
 export type Saver = (plan: Plan) => boolean;
 
 export class Store {
   plan: Plan;
   selection: Selection = null;
+  /** Objek tambahan yang ikut terpilih (Shift+klik), selain `selection` (pilihan utama). */
+  extra: Picked[] = [];
   private past: string[] = [];
   private future: string[] = [];
   private listeners = new Set<Listener>();
@@ -32,6 +38,7 @@ export class Store {
     this.future = [];
     this.transient = null;
     this.selection = null;
+    this.extra = [];
     this.emit('project');
     this.emit('plan');
     this.emit('selection');
@@ -145,31 +152,68 @@ export class Store {
     this.future = [];
     this.plan = plan;
     this.selection = null;
+    this.extra = [];
     this.scheduleSave();
     this.emit('plan');
     this.emit('selection');
   }
 
   select(sel: Selection) {
-    if (JSON.stringify(sel) === JSON.stringify(this.selection)) return;
+    if (JSON.stringify(sel) === JSON.stringify(this.selection) && !this.extra.length) return;
     this.selection = sel;
+    this.extra = [];
     this.emit('selection');
   }
 
-  private validateSelection() {
-    const s = this.selection;
-    if (!s) return;
+  /** Semua objek terpilih: pilihan utama lalu tambahan. */
+  get picked(): Picked[] {
+    return this.selection ? [this.selection, ...this.extra] : [];
+  }
+
+  isSelected(s: Selection): boolean {
+    return same(s, this.selection) || this.extra.some((x) => same(x, s));
+  }
+
+  /**
+   * Shift+klik: tambahkan objek ke pilihan, atau lepaskan bila sudah terpilih. Hanya untuk
+   * bukaan & perabot; objek lain (atau pilihan utama jenis lain) diganti seperti klik biasa.
+   * Kembalikan false bila objek tidak bisa dipilih bersama.
+   */
+  toggle(sel: Picked): boolean {
+    const cur = this.selection;
+    if (!MULTI_KINDS.has(sel.kind) || (cur && !MULTI_KINDS.has(cur.kind))) {
+      this.select(sel);
+      return false;
+    }
+    if (!cur) this.selection = sel;
+    else if (same(cur, sel)) {
+      // Lepas pilihan utama: tambahan pertama naik jadi utama.
+      this.selection = this.extra.shift() ?? null;
+    } else if (this.extra.some((x) => same(x, sel))) this.extra = this.extra.filter((x) => !same(x, sel));
+    else this.extra = [...this.extra, sel];
+    this.emit('selection');
+    return true;
+  }
+
+  private exists(s: Picked): boolean {
     const p = this.plan;
-    const ok =
+    return (
       (s.kind === 'wall' && p.walls.some((w) => w.id === s.id)) ||
       (s.kind === 'node' && p.nodes.some((n) => n.id === s.id)) ||
       (s.kind === 'room' && p.rooms.some((r) => r.id === s.id)) ||
       (s.kind === 'opening' && p.openings.some((o) => o.id === s.id)) ||
-      (s.kind === 'furniture' && p.furniture.some((f) => f.id === s.id));
-    if (!ok) {
-      this.selection = null;
-      this.emit('selection');
-    }
+      (s.kind === 'furniture' && p.furniture.some((f) => f.id === s.id))
+    );
+  }
+
+  private validateSelection() {
+    const all = this.picked;
+    if (!all.length) return;
+    const ok = all.filter((s) => this.exists(s));
+    if (ok.length === all.length) return;
+    this.selection = ok[0] ?? null;
+    this.extra = ok.slice(1);
+    this.emit('selection');
   }
 
   private scheduleSave() {

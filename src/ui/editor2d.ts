@@ -1,5 +1,5 @@
 // Editor denah 2D (SVG): gambar tembok, pilih/seret, pasang bukaan, garis ukuran, zoom/pan/pinch.
-import type { Furniture, FurnitureType, OpeningType, Plan, WallKind } from '../model/types';
+import type { Furniture, FurnitureType, OpeningType, Plan, Selection, WallKind } from '../model/types';
 import { newId } from '../model/ids';
 import type { Store } from '../model/store';
 import { fmtArea, fmtCm, OPENING_TYPES } from '../model/plan';
@@ -30,6 +30,8 @@ import { furnitureSymbol } from './furniture2d';
 import { gradePct, roadGeom } from '../geometry/road';
 import { activeIndex, storeyPlan } from '../model/storeys';
 import { type StairVoid, stairVoid, stairVoids } from '../geometry/stairs';
+import { measure2d, measureShape } from '../geometry/measure';
+import { type GroupDelta, type GroupStart, applyGroupMove, clampGroupMove, groupStart } from '../geometry/group';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture' | 'paste';
 
@@ -65,6 +67,19 @@ type Gesture =
     }
   | { type: 'opening'; id: string; sx: number; sy: number; grab: number; moved: boolean }
   | { type: 'furniture'; id: string; sx: number; sy: number; grab: V; moved: boolean }
+  | {
+      /** Geser beberapa objek terpilih sekaligus. `axis`: arah tembok bila yang dipegang bukaan (geser sepanjang tembok). */
+      type: 'group';
+      /** Objek yang dipegang: ketuk tanpa menggeser = pilih objek ini saja. */
+      pick: { kind: 'opening' | 'furniture'; id: string };
+      sx: number;
+      sy: number;
+      from: V;
+      axis: V | null;
+      start: GroupStart;
+      last: GroupDelta;
+      moved: boolean;
+    }
   | {
       type: 'wallmove';
       wallId: string;
@@ -114,6 +129,10 @@ export class Editor2D {
   private down: { x: number; y: number; kind: string; id: string; wall: string; room: string } | null = null;
   private raf = 0;
   private fitted = false;
+  /** Objek di bawah kursor (untuk ukur jarak dengan Alt). */
+  private hover: Selection = null;
+  /** Tombol Alt sedang ditahan: tampilkan jarak pilihan → objek di bawah kursor. */
+  private altDown = false;
 
   constructor(root: HTMLElement, private store: Store) {
     root.innerHTML = `
@@ -169,6 +188,41 @@ export class Editor2D {
       }
     });
     this.svg.addEventListener('contextmenu', (e) => e.preventDefault());
+    const alt = (on: boolean) => (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return;
+      // Jangan biarkan Alt memindah fokus ke menu peramban.
+      if (on && this.store.selection) e.preventDefault();
+      if (this.altDown === on) return;
+      this.altDown = on;
+      this.requestRender();
+    };
+    window.addEventListener('keydown', alt(true));
+    window.addEventListener('keyup', alt(false));
+    window.addEventListener('blur', () => {
+      if (!this.altDown) return;
+      this.altDown = false;
+      this.requestRender();
+    });
+  }
+
+  /** Shift+klik: tambah/lepas objek dari pilihan bersama. */
+  toggleSelect(sel: { kind: 'opening' | 'furniture'; id: string }) {
+    const multi = this.store.toggle(sel);
+    const n = this.store.picked.length;
+    if (!multi) toast('Pilih banyak hanya untuk pintu/jendela/bukaan dan perabot.', 'warn');
+    else if (n === 2) toast(`${n} objek dipilih. Seret salah satunya untuk menggeser bersama · Shift+klik lagi untuk melepas.`, 'ok');
+  }
+
+  /** Objek yang diwakili elemen SVG (titik ujung tembok = titik, label ukuran = tembok). */
+  private selOfTarget(t: EventTarget | null): Selection {
+    const el = (t as Element | null)?.closest?.('[data-kind]');
+    if (!el) return null;
+    const kind = el.getAttribute('data-kind');
+    const id = el.getAttribute('data-id') ?? '';
+    if (kind === 'wall' || kind === 'room' || kind === 'opening' || kind === 'furniture' || kind === 'node') return { kind, id };
+    if (kind === 'wallend') return { kind: 'node', id };
+    if (kind === 'dim') return { kind: 'wall', id: el.getAttribute('data-wall') ?? id };
+    return null;
   }
 
   // ------------------------------------------------------------ koordinat
@@ -572,7 +626,7 @@ export class Editor2D {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       const gt = this.gesture?.type;
-      if (gt === 'node' || gt === 'opening' || gt === 'furniture' || gt === 'wallmove') this.store.cancelTransient();
+      if (gt === 'node' || gt === 'opening' || gt === 'furniture' || gt === 'wallmove' || gt === 'group') this.store.cancelTransient();
       const mid = lerp(a, b, 0.5);
       this.gesture = { type: 'pinch', d0: Math.max(10, dist(a, b)), s0: this.s, world: this.toWorld(mid.x, mid.y) };
       this.down = null;
@@ -585,6 +639,30 @@ export class Editor2D {
     this.down = { x: p.x, y: p.y, kind, id, wall: t?.getAttribute('data-wall') ?? '', room: t?.getAttribute('data-room') ?? '' };
     if (e.button === 1 || e.button === 2 || this.spaceDown) {
       this.gesture = { type: 'pan', sx: p.x, sy: p.y, ox: this.ox, oy: this.oy, panned: true, right: e.button === 2 };
+      return;
+    }
+    // Shift+ketuk bukaan/perabot: tambah/lepas dari pilihan (tanpa menyeret).
+    if (this.tool === 'select' && e.shiftKey && (kind === 'opening' || kind === 'furniture')) {
+      this.toggleSelect({ kind, id });
+      this.gesture = null;
+      this.down = null;
+      return;
+    }
+    // Pegang salah satu dari beberapa objek terpilih: geser semuanya.
+    if (this.tool === 'select' && (kind === 'opening' || kind === 'furniture') && this.store.extra.length && this.store.isSelected({ kind, id })) {
+      const plan = this.store.plan;
+      let axis: V | null = null;
+      if (kind === 'opening') {
+        const op = getOpening(plan, id);
+        const w = op && getWall(plan, op.wallId);
+        if (w) {
+          const [a, b] = wallEnds(plan, w);
+          axis = norm(sub(b, a));
+        }
+      }
+      this.store.beginTransient();
+      const start = groupStart(plan, this.store.picked);
+      this.gesture = { type: 'group', pick: { kind, id }, sx: p.x, sy: p.y, from: this.toWorld(p.x, p.y), axis, start, last: { d: { x: 0, y: 0 }, dz: 0 }, moved: false };
       return;
     }
     // Titik (atau bulatan ujung tembok terpilih): seret bebas x/y dengan magnet lurus.
@@ -651,6 +729,25 @@ export class Editor2D {
       return;
     }
     this.updateSnap(p);
+    if (!e.buttons) {
+      const h = this.tool === 'select' ? this.selOfTarget(e.target) : null;
+      const alt = e.altKey;
+      if (JSON.stringify(h) !== JSON.stringify(this.hover) || alt !== this.altDown) {
+        this.hover = h;
+        this.altDown = alt;
+        this.requestRender();
+      }
+    }
+    if (g?.type === 'group') {
+      if (!g.moved && Math.hypot(p.x - g.sx, p.y - g.sy) < 4) return;
+      g.moved = true;
+      let d = sub(this.toWorld(p.x, p.y), g.from);
+      if (g.axis) d = scale(g.axis, dot(d, g.axis));
+      const m = clampGroupMove(this.store.plan, g.start, g.last, { d, dz: 0 });
+      g.last = m;
+      this.store.updateTransient((pl) => void applyGroupMove(pl, g.start, m));
+      return;
+    }
     if (g?.type === 'pan') {
       const dx = p.x - g.sx;
       const dy = p.y - g.sy;
@@ -728,6 +825,14 @@ export class Editor2D {
     }
     this.gesture = null;
     if (!g) return;
+    if (g.type === 'group') {
+      if (g.moved && !cancel) this.store.endTransient((pl) => this.refitFurniture(pl));
+      else {
+        this.store.cancelTransient();
+        if (!cancel) this.store.select(g.pick);
+      }
+      return;
+    }
     if (g.type === 'node' || g.type === 'opening' || g.type === 'furniture' || g.type === 'wallmove') {
       const welds = g.type === 'node' || g.type === 'wallmove';
       const after = welds ? (pl: Plan) => weld(pl, 1) : g.type === 'opening' ? (pl: Plan) => this.refitFurniture(pl) : undefined;
@@ -1004,14 +1109,14 @@ export class Editor2D {
         o.op.type !== 'lekukan' &&
         L.ops.some((x) => x !== o && x.op.type !== 'lekukan' && x.s < o.e - 0.01 && o.s < x.e - 0.01 && x.op.sill < o.op.sill);
       const ordered = [...L.ops].sort((x, y) => Number(high(x)) - Number(high(y)));
-      for (const o of ordered) out.push(this.openingSvg(L, o, sel?.kind === 'opening' && sel.id === o.op.id, high(o)));
+      for (const o of ordered) out.push(this.openingSvg(L, o, this.store.isSelected({ kind: 'opening', id: o.op.id }), high(o)));
     }
 
     // Perabot (zona lantai paling bawah)
     const furnOrder = [...plan.furniture].sort((a, b) => Number(b.type === 'zona_lantai') - Number(a.type === 'zona_lantai'));
     for (const f of furnOrder) {
       const c = this.toScreen(f);
-      const isSel = sel?.kind === 'furniture' && sel.id === f.id;
+      const isSel = this.store.isSelected({ kind: 'furniture', id: f.id });
       out.push(
         `<g class="furn${isSel ? ' sel' : ''}" data-kind="furniture" data-id="${f.id}" ${f.color ? `style="--furn:${f.color}" ` : ''}` +
           `transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)}) rotate(${(-f.rotation).toFixed(2)}) scale(${this.s.toFixed(5)},${(-this.s).toFixed(5)})">` +
@@ -1146,6 +1251,8 @@ export class Editor2D {
       }
     }
 
+    out.push(this.measureSvg());
+
     // Pratinjau menggambar
     if (this.tool === 'wall' && this.draw) {
       const a = this.toScreen(this.draw.last);
@@ -1186,6 +1293,53 @@ export class Editor2D {
 
     this.svg.innerHTML = out.join('');
     this.renderStatus();
+  }
+
+  /** Alt ditahan + ada pilihan + kursor di objek lain: garis jarak antara keduanya. */
+  private measureSvg(): string {
+    const a = this.store.selection;
+    const b = this.hover;
+    if (!this.altDown || !a || !b || this.gesture || this.tool !== 'select') return '';
+    if (a.kind === b.kind && a.id === b.id) return '';
+    const plan = this.store.plan;
+    const out: string[] = ['<g class="measure">'];
+    for (const [sel, cls] of [
+      [a, 'm-from'],
+      [b, 'm-to'],
+    ] as const) {
+      const sh = measureShape(plan, sel);
+      if (!sh) continue;
+      const p = this.toScreen({ x: sh.box.x0, y: sh.box.y1 });
+      const q = this.toScreen({ x: sh.box.x1, y: sh.box.y0 });
+      out.push(`<rect class="${cls}" x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="${Math.max(1, q.x - p.x).toFixed(1)}" height="${Math.max(1, q.y - p.y).toFixed(1)}"/>`);
+    }
+    const gaps = measure2d(plan, a, b);
+    for (const g of gaps) {
+      for (const [p0, p1] of g.guides) {
+        const u = this.toScreen(p0);
+        const v = this.toScreen(p1);
+        out.push(`<line class="m-guide" x1="${u.x.toFixed(1)}" y1="${u.y.toFixed(1)}" x2="${v.x.toFixed(1)}" y2="${v.y.toFixed(1)}"/>`);
+      }
+      const u = this.toScreen(g.a);
+      const v = this.toScreen(g.b);
+      out.push(`<line class="m-line" x1="${u.x.toFixed(1)}" y1="${u.y.toFixed(1)}" x2="${v.x.toFixed(1)}" y2="${v.y.toFixed(1)}"/>`);
+      // Tanda ujung tegak lurus garis.
+      const d = norm(sub(v, u));
+      const t = { x: -d.y * 5, y: d.x * 5 };
+      for (const e of [u, v]) out.push(`<line class="m-line" x1="${(e.x - t.x).toFixed(1)}" y1="${(e.y - t.y).toFixed(1)}" x2="${(e.x + t.x).toFixed(1)}" y2="${(e.y + t.y).toFixed(1)}"/>`);
+      const txt = `${fmtCm(g.len)} cm`;
+      const m = lerp(u, v, 0.5);
+      const bw = txt.length * 6.6 + 10;
+      out.push(`<g class="m-tag" transform="translate(${m.x.toFixed(1)},${m.y.toFixed(1)})"><rect x="${-bw / 2}" y="-9" width="${bw}" height="18" rx="4"/><text y="4">${txt}</text></g>`);
+    }
+    const c = this.cursor;
+    if (!gaps.length && c) {
+      // Kotak sama persis / bersentuhan rapat: tidak ada jarak.
+      const q = this.toScreen(c);
+      out.push(`<g class="m-tag" transform="translate(${q.x.toFixed(1)},${(q.y - 20).toFixed(1)})"><rect x="-26" y="-9" width="52" height="18" rx="4"/><text y="4">0 cm</text></g>`);
+    }
+    out.push('</g>');
+    return out.join('');
   }
 
   private dimLabel(p: V, text: string, wallId: string, roomId: string) {
