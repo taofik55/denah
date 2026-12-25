@@ -2,6 +2,7 @@
 // semua alat yang ada bekerja apa adanya; lantai lain menyimpan isinya di Storey.data. Ganti lantai = tukar isi.
 import type { Plan, Storey, StoreyData } from './types';
 import { newId } from './ids';
+import { tr } from '../i18n/i18n';
 
 const DATA_KEYS = ['nodes', 'walls', 'rooms', 'openings', 'furniture'] as const;
 
@@ -60,7 +61,7 @@ export function addStorey(plan: Plan, opts: { name?: string; elevation?: number;
   if (opts.copyWalls) copyWallsInto(storeyPlan(plan, top), data);
   plan.storeys.push({
     id,
-    name: opts.name ?? `Lantai ${plan.storeys.length + 1}`,
+    name: opts.name ?? tr(`Lantai ${plan.storeys.length + 1}`),
     elevation: opts.elevation ?? Math.round(storeyTop(plan, top)),
     data,
   });

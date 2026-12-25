@@ -3,9 +3,9 @@
   "unit": "m",
   "coordinateSystem": "x: barat→timur (depan→belakang rumah), y: selatan→utara, z: tinggi; 0 = lantai dalam lantai 1. Perabot: x,y = titik tengah, rotasi berlawanan jarum jam (derajat), sisi belakang di +y lokal.",
   "meta": {
-    "name": "Rumah Tanjungsari",
-    "created": "2026-12-21T09:04:34.670Z",
-    "updated": "2026-12-21T09:04:34.670Z",
+    "name": "Kamar uji",
+    "created": "2026-12-24T17:46:17.705Z",
+    "updated": "2026-12-24T17:46:17.705Z",
     "notes": ""
   },
   "settings": {
@@ -14,24 +14,7 @@
     "defaultWallThickness": 0.1
   },
   "lot": {
-    "polygon": [
-      [
-        0,
-        0
-      ],
-      [
-        12.9,
-        0
-      ],
-      [
-        12.9,
-        7.68
-      ],
-      [
-        1.024,
-        7.68
-      ]
-    ]
+    "polygon": []
   },
   "road": null,
   "activeStorey": "lt1",
@@ -44,31 +27,31 @@
   ],
   "nodes": [
     {
-      "id": "n_uavoyv1z",
+      "id": "n_gt2w4c01",
       "x": 4.35,
       "y": 0.05
     },
     {
-      "id": "n_ugri1e20",
+      "id": "n_wyf9ms02",
       "x": 4.35,
       "y": 3
     },
     {
-      "id": "n_g3j3m421",
+      "id": "n_o4x1kb03",
       "x": 1.55,
       "y": 3
     },
     {
-      "id": "n_wb3hsl22",
+      "id": "n_usobpc04",
       "x": 1.55,
       "y": 0.05
     }
   ],
   "walls": [
     {
-      "id": "w_bo367i23",
-      "nodeA": "n_uavoyv1z",
-      "nodeB": "n_ugri1e20",
+      "id": "w_h8uv4t05",
+      "nodeA": "n_gt2w4c01",
+      "nodeB": "n_wyf9ms02",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -102,9 +85,9 @@
       }
     },
     {
-      "id": "w_w51zys24",
-      "nodeA": "n_ugri1e20",
-      "nodeB": "n_g3j3m421",
+      "id": "w_fkurs106",
+      "nodeA": "n_wyf9ms02",
+      "nodeB": "n_o4x1kb03",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -144,9 +127,9 @@
       }
     },
     {
-      "id": "w_qmj44c25",
-      "nodeA": "n_g3j3m421",
-      "nodeB": "n_wb3hsl22",
+      "id": "w_3wbxc607",
+      "nodeA": "n_o4x1kb03",
+      "nodeB": "n_usobpc04",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -186,9 +169,9 @@
       }
     },
     {
-      "id": "w_hsmv2c26",
-      "nodeA": "n_wb3hsl22",
-      "nodeB": "n_uavoyv1z",
+      "id": "w_sbeznn08",
+      "nodeA": "n_usobpc04",
+      "nodeB": "n_gt2w4c01",
       "thickness": 0.1,
       "height": null,
       "kind": "wall",
@@ -230,14 +213,14 @@
   ],
   "rooms": [
     {
-      "id": "r_18wg6x27",
-      "name": "Room 2 (kamar depan)",
+      "id": "r_59saep09",
+      "name": "Kamar",
       "type": "kamar",
       "nodeIds": [
-        "n_uavoyv1z",
-        "n_ugri1e20",
-        "n_g3j3m421",
-        "n_wb3hsl22"
+        "n_gt2w4c01",
+        "n_wyf9ms02",
+        "n_o4x1kb03",
+        "n_usobpc04"
       ],
       "floorLevel": 0,
       "ceilingHeight": 3.2,
@@ -292,8 +275,8 @@
   ],
   "openings": [
     {
-      "id": "o_3c3c0o28",
-      "wallId": "w_bo367i23",
+      "id": "o_q00rvi0a",
+      "wallId": "w_h8uv4t05",
       "type": "pintu",
       "offsetFrom": "A",
       "offset": 1.025,
@@ -312,8 +295,8 @@
       }
     },
     {
-      "id": "o_9vaymm29",
-      "wallId": "w_w51zys24",
+      "id": "o_hmpexy0b",
+      "wallId": "w_fkurs106",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.85,
@@ -332,8 +315,8 @@
       }
     },
     {
-      "id": "o_clg8ff2a",
-      "wallId": "w_qmj44c25",
+      "id": "o_k9veji0c",
+      "wallId": "w_3wbxc607",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.925,
@@ -352,8 +335,8 @@
       }
     },
     {
-      "id": "o_kbw14w2b",
-      "wallId": "w_hsmv2c26",
+      "id": "o_iuo7io0d",
+      "wallId": "w_sbeznn08",
       "type": "jendela",
       "offsetFrom": "A",
       "offset": 0.85,
@@ -374,7 +357,7 @@
   ],
   "furniture": [
     {
-      "id": "f_4o86vu2c",
+      "id": "f_pprs5h0e",
       "type": "kasur",
       "name": "Kasur queen",
       "x": 3.5,
@@ -487,7 +470,7 @@
       }
     },
     {
-      "id": "f_ehq3sd2d",
+      "id": "f_cn1g860f",
       "type": "lemari",
       "name": "Lemari",
       "x": 3.9,

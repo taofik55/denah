@@ -44,18 +44,18 @@ describe('garis luar bangunan → kavling', () => {
     expect(polygonArea(lot)).toBeCloseTo((710 + 10 + 100) * (320 + 100), 0);
   });
 
-  it('denah lama Tanjungsari punya garis luar', () => {
+  it('rumah contoh punya garis luar', () => {
     const plan = buildSamplePlan();
     const o = buildingOutline(plan);
     expect(o).not.toBeNull();
-    // garis depan miring ketemu sisi yang hampir segaris: tidak boleh ada titik yang terlempar jauh
-    expect(polygonArea(o!) / 1e4).toBeGreaterThan(90);
-    expect(polygonArea(o!) / 1e4).toBeLessThan(100);
+    // bangunan + carport/teras: x 300..1207,5, y 0..1007,5 (muka luar)
+    expect(polygonArea(o!) / 1e4).toBeGreaterThan(88);
+    expect(polygonArea(o!) / 1e4).toBeLessThan(95);
     for (const p of o!) {
-      expect(p.x).toBeGreaterThan(-50);
-      expect(p.x).toBeLessThan(1350);
-      expect(p.y).toBeGreaterThan(-50);
-      expect(p.y).toBeLessThan(820);
+      expect(p.x).toBeGreaterThan(290);
+      expect(p.x).toBeLessThan(1220);
+      expect(p.y).toBeGreaterThan(-10);
+      expect(p.y).toBeLessThan(1020);
     }
   });
 });

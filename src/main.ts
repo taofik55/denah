@@ -4,7 +4,7 @@ import { emptyPlan, sandboxPlan, OPENING_TYPES, OPENING_TYPE_LIST } from './mode
 import { buildSamplePlan } from './model/sample';
 import { exportJSON, importJSON } from './model/serialize';
 import type { FurnitureType, OpeningType, Plan } from './model/types';
-import { Projects, TANJUNGSARI_ID, safeStorage } from './model/projects';
+import { MAIN_PROJECT_NAME, Projects, TANJUNGSARI_ID, safeStorage } from './model/projects';
 import { Lands, landFromPlan } from './model/lands';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_TYPE_LIST } from './model/furniture';
 import { getFurniture, updateFurniture, normAngle } from './geometry/furniture';
@@ -17,11 +17,16 @@ import { WalkPanel } from './ui/walkPanel';
 import { Panel, deleteSelection } from './ui/panel';
 import { esc, promptText, toast } from './ui/dialogs';
 import { MCP_KEY, McpBridge } from './mcp/bridge';
-import { activeIndex, activeStorey, addStorey, copyWallsFromBelow, switchStorey } from './model/storeys';
+import { activeIndex, activeStorey, addStorey, copyWallsFromBelow, storeyPlan, switchStorey } from './model/storeys';
 import { icon } from './ui/icons';
 import { EmptyState, addQuickRoom, openHelp, promptQuickRoom, promptStoreyAdd } from './ui/guide';
+import { getLang, setLang, startDomTranslation, tr } from './i18n/i18n';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+// Bahasa Inggris: terjemahkan teks halaman otomatis (lihat i18n/i18n.ts).
+startDomTranslation();
+document.querySelectorAll<HTMLElement>('[data-action^="lang-"]').forEach((b) => b.classList.toggle('on', b.dataset.action === `lang-${getLang()}`));
 
 // Ikon untuk semua tombol bertanda data-icon (toolbar, rel alat, menu).
 document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon!)));
@@ -84,11 +89,9 @@ view3d.onPaste = (wallId, p) => editor.pasteAt(wallId, p);
 
 function syncProjectUI() {
   const info = projects.get(projectId);
-  const name = info?.name ?? 'Rumah Tanjungsari';
+  const name = info?.name ?? MAIN_PROJECT_NAME;
   $('#projectName').textContent = name;
   document.title = `${name} · Denah 3D`;
-  const tanj = projectKind() === 'tanjungsari';
-  $('[data-action="load-sample"]').hidden = !tanj;
 }
 
 function switchProject(id: string) {
@@ -408,7 +411,7 @@ function syncEmptyState() {
   emptyState.update(empty && editor.tool === 'select', {
     storeyName: activeStorey(p).name,
     upper: activeIndex(p) > 0,
-    hasSample: projectKind() === 'tanjungsari' && activeIndex(p) === 0,
+    hasSample: activeIndex(p) === 0,
   });
 }
 
@@ -454,7 +457,7 @@ const mcp = new McpBridge({
   store,
   editor,
   view3d,
-  projectName: () => projects.get(projectId)?.name ?? 'Rumah Tanjungsari',
+  projectName: () => projects.get(projectId)?.name ?? MAIN_PROJECT_NAME,
   onStatus: (s) => {
     const chip = $('#mcpChip');
     chip.hidden = s === 'off';
@@ -563,11 +566,11 @@ const actions: Record<string, () => void | Promise<void>> = {
     if (text) loadPlan(text);
   },
   'load-sample': () => {
-    if (store.plan.nodes.length && !confirm('Ganti denah sekarang dengan denah lama (perkiraan)? Bisa di-undo.')) return;
+    if (store.plan.nodes.length && !confirm('Ganti denah sekarang dengan rumah contoh? Bisa di-undo.')) return;
     store.replace(buildSamplePlan());
     editor.fit();
     view3d.requestFrame();
-    toast('Denah lama (perkiraan) dimuat. Ganti dengan hasil ukur satu per satu.', 'ok', 5000);
+    toast('Rumah contoh dimuat. Silakan diubah sesukanya.', 'ok', 5000);
   },
   fit: () => editor.fit(),
   'new-plan': () => {
@@ -581,6 +584,18 @@ const actions: Record<string, () => void | Promise<void>> = {
     editor.fit();
   },
   help: () => openHelp(),
+  home: () => {
+    store.saveNow();
+    location.href = './';
+  },
+  'lang-id': () => {
+    store.saveNow();
+    setLang('id');
+  },
+  'lang-en': () => {
+    store.saveNow();
+    setLang('en');
+  },
 };
 
 document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((b) => {
@@ -698,6 +713,46 @@ applyView();
 setTool('select');
 syncProjectUI();
 syncEmptyState();
+// Datang dari halaman awal: ?project=id (buka proyek), ?new=1 (proyek baru), ?sample=1 (rumah contoh).
+{
+  const q = new URLSearchParams(location.search);
+  const want = q.get('project');
+  if (want && projects.get(want)) switchProject(want);
+  if (q.has('sample')) {
+    const KEY = 'denah3d.sampleProject.v2'; // v2 = rumah contoh fiktif dua lantai
+    let id: string | null = null;
+    try {
+      id = localStorage.getItem(KEY);
+    } catch {
+      id = null;
+    }
+    if (!id || !projects.get(id)) {
+      store.saveNow();
+      const plan = buildSamplePlan();
+      id = projects.create(tr('Rumah contoh'), plan).id;
+      try {
+        localStorage.setItem(KEY, id);
+      } catch {
+        /* abaikan */
+      }
+    }
+    switchProject(id);
+  }
+  if (q.has('new')) {
+    // Pengguna baru: proyek utama masih kosong → langsung pakai itu (kartu sambutan muncul). Selain itu: sandbox baru.
+    const main = projects.loadPlan(TANJUNGSARI_ID);
+    const empty = !main || main.storeys.every((_s, i) => !storeyPlan(main, i).nodes.length);
+    if (empty) switchProject(TANJUNGSARI_ID);
+    else void createSandbox();
+  }
+  if (want || q.has('sample') || q.has('new')) {
+    q.delete('project');
+    q.delete('sample');
+    q.delete('new');
+    const rest = q.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+  }
+}
 // HP: denah kosong → tutup panel agar kartu sambutan & denah punya ruang.
 if (narrowMq.matches && !store.plan.nodes.length) {
   $('#side').classList.add('collapsed');

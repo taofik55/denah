@@ -6,23 +6,33 @@ import { validateOpening } from '../src/geometry/openings';
 import { addRoomFromInnerPolygon } from '../src/geometry/edit';
 import { placeOpeningAt } from '../src/geometry/openings';
 import { emptyPlan } from '../src/model/plan';
+import { storeyPlan } from '../src/model/storeys';
+import { stairVoids } from '../src/geometry/stairs';
 
-describe('denah lama (perkiraan)', () => {
+describe('rumah contoh', () => {
   const plan = buildSamplePlan();
+  const upper = storeyPlan(plan, 1);
 
-  it('membentuk 11 ruangan bernama', () => {
-    expect(plan.rooms).toHaveLength(11);
-    expect(plan.rooms.every((r) => !r.name.startsWith('Ruang ') || r.name === 'Ruang tengah')).toBe(true);
+  it('dua lantai, semua ruangan bernama', () => {
+    expect(plan.storeys).toHaveLength(2);
+    expect(plan.rooms).toHaveLength(8);
+    expect(upper.rooms).toHaveLength(6);
+    expect([...plan.rooms, ...upper.rooms].every((r) => !/^Ruang \d+$/.test(r.name))).toBe(true);
   });
 
-  it('Room 2 sesuai tabel (2,92 × 2,94 m)', () => {
-    const r2 = plan.rooms.find((r) => r.name.startsWith('Room 2'))!;
-    expect(roomNetArea(plan, r2)).toBeCloseTo(292 * 294, 0);
+  it('kamar tidur 1 = 287,5 × 337,5 cm (sisi dalam)', () => {
+    const r = plan.rooms.find((x) => x.name === 'Kamar tidur 1')!;
+    expect(roomNetArea(plan, r)).toBeCloseTo(287.5 * 337.5, 0);
   });
 
-  it('glass block di Room 7 valid', () => {
-    expect(plan.openings).toHaveLength(1);
-    expect(validateOpening(plan, plan.openings[0])).toBeNull();
+  it('semua bukaan valid di kedua lantai', () => {
+    expect(plan.openings.length).toBeGreaterThan(10);
+    expect(upper.openings.length).toBeGreaterThan(8);
+    for (const p of [plan, upper]) for (const o of p.openings) expect(validateOpening(p, o)).toBeNull();
+  });
+
+  it('tangga spiral membuat lubang dak di lantai 2', () => {
+    expect(stairVoids(plan).length).toBeGreaterThan(0);
   });
 });
 
@@ -56,10 +66,10 @@ describe('ekspor → impor', () => {
     const plan = buildSamplePlan();
     const e = exportPlan(plan) as any;
     expect(e.unit).toBe('m');
-    const r2 = e.rooms.find((r: any) => r.name.startsWith('Room 2'));
-    expect(r2.area).toBeCloseTo(2.92 * 2.94, 2);
-    expect(r2.polygon[0][0]).toBeGreaterThan(1);
-    expect(r2.polygon[0][0]).toBeLessThan(5);
+    const r2 = e.rooms.find((r: any) => r.name === 'Kamar tidur 1');
+    expect(r2.area).toBeCloseTo(2.875 * 3.375, 2);
+    expect(r2.polygon[0][0]).toBeGreaterThan(6);
+    expect(r2.polygon[0][0]).toBeLessThan(9);
     expect(e.walls[0].derived.pieces.length).toBeGreaterThan(0);
   });
 

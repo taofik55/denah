@@ -109,8 +109,8 @@ class TestBlenderImport(unittest.TestCase):
 
         self.bi = blender_import
 
-    def test_contoh_room2(self):
-        path = os.path.join(ROOT, "docs", "contoh_room2.json")
+    def test_kamar_uji(self):
+        path = os.path.join(ROOT, "tools", "fixtures", "kamar_uji.json")
         summary = self.bi.build_from_json(path, prefix="DE_", offset=(10, 0, 0))
         self.assertEqual(summary["Lantai"], 1)
         self.assertEqual(summary["Struktur"], 5)  # 4 tembok + dak
@@ -120,14 +120,14 @@ class TestBlenderImport(unittest.TestCase):
         xs = [v[0] for o in objs for v in o.data.verts]
         self.assertAlmostEqual(min(xs), 10 + 1.495, places=3)  # muka luar tembok barat 1,50 m (+ kusen 5 mm) + offset 10 m
 
-    def test_contoh_denah_dan_ulang(self):
-        path = os.path.join(ROOT, "docs", "contoh_denah.json")
+    def test_rumah_uji_dan_ulang(self):
+        path = os.path.join(ROOT, "tools", "fixtures", "rumah_uji.json")
         s1 = self.bi.build_from_json(path)
         n1 = len(self.bpy.data.objects.values())
         s2 = self.bi.build_from_json(path)  # dijalankan ulang → objek lama diganti
         self.assertEqual(s1, s2)
         self.assertEqual(len(self.bpy.data.objects.values()), n1)
-        self.assertEqual(s1["Lantai"], 11)
+        self.assertEqual(s1["Lantai"], 4)
 
     def test_void_tangga(self):
         sq = [(0, 0), (4, 0), (4, 4), (0, 4)]
@@ -159,7 +159,7 @@ class TestBlenderImport(unittest.TestCase):
         self.assertEqual(len(obj["mesh"].faces), 12)
 
     def test_lubang_jendela(self):
-        with open(os.path.join(ROOT, "docs", "contoh_room2.json"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "tools", "fixtures", "kamar_uji.json"), encoding="utf-8") as f:
             data = json.load(f)
         objs = self.bi.plan_geometry(data)
         walls = [o for o in objs if o["name"].startswith("Tembok_")]
@@ -167,9 +167,9 @@ class TestBlenderImport(unittest.TestCase):
         self.assertTrue(any(len(o["mesh"].faces) == 24 for o in walls))
 
     def test_perabot(self):
-        with open(os.path.join(ROOT, "docs", "contoh_room2.json"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "tools", "fixtures", "kamar_uji.json"), encoding="utf-8") as f:
             data = json.load(f)
-        self.bi.build_from_json(os.path.join(ROOT, "docs", "contoh_room2.json"), offset=(10, 0, 0))
+        self.bi.build_from_json(os.path.join(ROOT, "tools", "fixtures", "kamar_uji.json"), offset=(10, 0, 0))
         objs = {o.name: o for o in self.bpy.data.objects.values() if "Perabot_" in o.name}
         self.assertEqual(len(objs), 2)
         kasur = next(o for n, o in objs.items() if "Kasur" in n)

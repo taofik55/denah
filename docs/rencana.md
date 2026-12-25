@@ -3,7 +3,8 @@
 ## Struktur folder
 
 ```
-index.html               kerangka halaman + toolbar
+index.html               halaman awal (src/landing/)
+app.html                 kerangka editor + toolbar
 src/
   main.ts                penghubung: toolbar, menu data, keyboard, tampilan 2D/3D
   styles.css             tema terang/gelap, tata letak HP & laptop
@@ -11,7 +12,7 @@ src/
     types.ts             model data (cm)
     plan.ts              konstanta, plan kosong, format angka
     store.ts             state, undo/redo, simpan otomatis (lewat proyek aktif)
-    projects.ts          daftar proyek: Rumah Tanjungsari (tetap) + sandbox
+    projects.ts          daftar proyek: Rumah saya (tetap) + sandbox
     furniture.ts         katalog perabot: ukuran bawaan, parameter, ukuran cepat
     serialize.ts         ekspor/impor JSON (meter), migrasi schemaVersion
     sample.ts            "Muat denah lama (perkiraan)"
@@ -34,7 +35,7 @@ src/
     projectsDialog.ts    dialog proyek & sandbox baru
 tests/                   Vitest
 tools/blender_import.py  skrip Blender (+ test_blender_import.py dengan bpy tiruan)
-scripts/export-sample.ts buat docs/contoh_*.json
+scripts/export-fixtures.ts buat tools/fixtures/*.json
 docs/                    skema JSON, contoh, rencana
 ```
 
@@ -60,5 +61,5 @@ Satu sumber kebenaran: **node + tembok** (garis as). Ruangan tidak digambar lang
 - **Ubah panjang**: ujung yang tidak ditahan bergeser sepanjang tembok; tembok yang tersambung di ujung itu (dan tidak segaris) ikut bergeser sejajar, sehingga ruangan persegi tetap persegi.
 - **3D tanpa CSG**: tembok disusun dari balok (bawah ambang, atas ambang, kiri-kanan bukaan). Data potongan yang sama diekspor untuk Blender.
 - **Perabot dari potongan sederhana** (`furnitureParts`: balok + silinder elips di bingkai lokal). Satu fungsi dipakai tampilan 3D, field `derived.parts` di ekspor, dan Blender, jadi bentuknya selalu sama. Ukuran & parameter bebas, bentuk menyesuaikan.
-- **Proyek**: Tanjungsari tetap memakai kunci `localStorage` lama (`denah3d.tanjungsari.plan`) supaya data lama langsung terbaca; sandbox di `denah3d.plan.<id>`, daftar di `denah3d.projects`.
+- **Proyek**: proyek utama (id `tanjungsari`, nama historis) tetap memakai kunci `localStorage` lama (`denah3d.tanjungsari.plan`) supaya data lama langsung terbaca; sandbox di `denah3d.plan.<id>`, daftar di `denah3d.projects`.
 - **Snap perabot**: tepi perabot menempel muka tembok terdekat lalu tembok tegak lurus kedua (sudut). Perabot yang menembus tembok didorong keluar; perabot baru diputar membelakangi tembok.

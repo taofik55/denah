@@ -6,6 +6,7 @@ import { V, add, dist, dot, left, norm, round2, scale, sub } from './vec';
 import { roomAtPoint } from './rooms';
 import { openingStartFromA, wallEnds } from './walls';
 import { stairParts } from './stairs';
+import { tr } from '../i18n/i18n';
 
 // ---------------------------------------------------------------- dasar
 
@@ -13,9 +14,9 @@ import { stairParts } from './stairs';
 export function defaultFurnitureName(type: FurnitureType, params: Record<string, number>): string {
   if (type === 'zona_lantai') {
     const v = paramValue(type, params, 'bahan');
-    return FLOOR_ZONE_MATERIALS.find((m) => m.v === v)?.label ?? FURNITURE[type].label;
+    return tr(FLOOR_ZONE_MATERIALS.find((m) => m.v === v)?.label ?? FURNITURE[type].label);
   }
-  return FURNITURE[type].label;
+  return tr(FURNITURE[type].label);
 }
 
 export function makeFurniture(type: FurnitureType, p: V, patch: Partial<Furniture> = {}): Furniture {

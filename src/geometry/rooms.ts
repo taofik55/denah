@@ -5,6 +5,7 @@ import { V, cross, dist, dot, norm, sub } from './vec';
 import { centroid, offsetPolygon, pointInPolygon, polygonArea, signedArea } from './polygon';
 import { getWall } from './walls';
 import { FENCE_HEIGHT } from '../model/plan';
+import { tr } from '../i18n/i18n';
 
 export const edgeKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -249,7 +250,7 @@ export function roomAtPoint(plan: Plan, p: V): Room | undefined {
 function newRoom(plan: Plan, nodeIds: string[], k: number): Room {
   return {
     id: newId('r'),
-    name: `Ruang ${k}`,
+    name: tr(`Ruang ${k}`),
     type: 'kamar',
     nodeIds,
     floorLevel: 0,

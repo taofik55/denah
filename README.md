@@ -1,13 +1,14 @@
-# Denah 3D — Rumah Tanjungsari + sandbox
+# Denah 3D
 
-Web app kecil untuk mencatat ukuran asli rumah saat mengukur dengan meteran laser, memeriksa konsistensinya, menata perabot, melihatnya dalam 3D, lalu mengekspor ke Blender. Cara kerjanya mirip Home.by.me: gambar tembok di denah 2D, ruangan terbentuk otomatis, pasang pintu/jendela dan perabot, hasilnya langsung terlihat di 3D.
+Web app untuk merancang denah rumah dengan ukuran asli, menata perabot, melihatnya dalam 3D, mencetak gambar kerja PDF untuk tukang, lalu (bila perlu) melanjutkan di Blender atau dengan bantuan AI. Cara kerjanya mirip Home.by.me: gambar tembok di denah 2D (atau ketik ukuran ruangan), ruangan terbentuk otomatis, pasang pintu/jendela dan perabot, hasilnya langsung terlihat di 3D.
 
-- **Rumah Tanjungsari** (Sumedang) = proyek bawaan tetap, dengan kavling miring Tanjungsari dan "denah lama (perkiraan)".
-- **Sandbox** = proyek bebas untuk rumah lain atau coba-coba: kavling persegi panjang ukuran bebas, titik kavling bebas, atau tanpa kavling. Bisa dibuat sebanyak apa pun, atau salin denah Tanjungsari jadi sandbox untuk eksperimen tanpa mengubah aslinya.
+- **Halaman awal** (`index.html`): penjelasan fitur, cara impor ke Blender / pakai AI, FAQ, dan daftar proyek tersimpan. Tombol *Mulai desain baru*, *Coba rumah contoh*, *Buka editor*.
+- **Editor** (`app.html`): proyek **Rumah saya** (selalu ada, bisa diganti nama) + **sandbox** sebanyak apa pun untuk rumah lain atau coba-coba.
+- **Dua bahasa**: Indonesia & English (Menu → Bahasa, atau tombol ID/EN di halaman awal).
 
-Cakupan: tembok, ruangan, pintu/jendela/bukaan, tinggi plafon, level lantai, **perabot yang ukurannya bisa diatur**. Belum ada material, lantai 2, atau atap.
+Cakupan: tembok, ruangan, pintu/jendela/bukaan, bertingkat & tangga, tinggi plafon, level lantai, cat & penutup lantai, kavling & jalan, **perabot yang ukurannya bisa diatur**, ekspor PDF gambar kerja.
 
-- Antarmuka Bahasa Indonesia, input & tampilan dalam **cm**, ekspor dalam **meter**.
+- Antarmuka Bahasa Indonesia atau Inggris, input & tampilan dalam **cm**, ekspor dalam **meter**.
 - Koordinat: **x** = barat→timur (depan→belakang), **y** = selatan→utara, **z** = atas; 0 = lantai dalam lantai 1. Sama dengan Blender.
 - Tanpa server: tiap proyek tersimpan otomatis di browser (`localStorage`), plus ekspor/impor JSON.
 
@@ -21,8 +22,12 @@ npm run dev        # buka alamat yang muncul (juga bisa dari HP di Wi-Fi yang sa
 npm test           # tes unit geometri (Vitest)
 npm run build      # situs statis di folder dist/
 npm run preview    # coba hasil build
-npm run sample     # tulis ulang docs/contoh_denah.json dan docs/contoh_room2.json
+npm run fixtures   # tulis ulang tools/fixtures/*.json (denah uji untuk tes impor Blender)
 ```
+
+Alamat dev: `/` = halaman awal, `/app.html` = editor. Parameter editor: `?new=1` (langsung formulir proyek baru), `?sample=1` (buka rumah contoh), `?project=<id>` (buka proyek), `?mcp=1` (sambungkan ke Claude). Skrip impor Blender juga ikut tersaji di `/blender_import.py` (dan disalin ke `dist/` saat build).
+
+**Bahasa**: teks UI ditulis dalam Bahasa Indonesia di kode; terjemahan Inggris ada di [src/i18n/en.ts](src/i18n/en.ts) (kunci = teks Indonesia, `{x}` = bagian yang berubah). Penerjemah otomatis memasang terjemahan ke halaman (termasuk panel & dialog yang digambar ulang). Teks yang belum ada di kamus tetap tampil dalam Bahasa Indonesia dan tercatat di `window.__i18nMissing` (buka konsol browser dalam mode English) supaya mudah dilengkapi.
 
 ## Cara pakai singkat
 
@@ -39,7 +44,7 @@ npm run sample     # tulis ulang docs/contoh_denah.json dan docs/contoh_room2.js
 | **Ukur keliling** (U) | Input utama di lapangan, lihat di bawah. |
 | **Perabot** (P) | Pilih jenis, ketuk denah. Perabot baru otomatis membelakangi tembok terdekat dan menempel (juga ke sudut). Seret untuk memindah, **R** putar 90° (Shift+R sebaliknya). Matikan *Nempel tembok* untuk menaruh bebas. |
 
-**Proyek**: tombol nama proyek di kiri atas → buka proyek, **+ Sandbox baru** (nama, kavling persegi panjang lebar × dalam atau tanpa kavling, tinggi plafon, tebal tembok), **Salin denah ini jadi sandbox**, ganti nama, hapus. Kavling sandbox diubah di panel → *Kavling* (persegi panjang cepat, tambah/hapus titik, atau tanpa kavling). Rumah Tanjungsari tidak bisa dihapus.
+**Proyek**: tombol nama proyek di kiri atas → buka proyek, **+ Sandbox baru** (nama, kavling persegi panjang lebar × dalam atau tanpa kavling, tinggi plafon, tebal tembok), **Salin denah ini jadi sandbox**, ganti nama, hapus. Kavling sandbox diubah di panel → *Kavling* (persegi panjang cepat, tambah/hapus titik, atau tanpa kavling). Proyek utama (*Rumah saya*) tidak bisa dihapus, tapi bisa diganti nama.
 
 **Tanah tersimpan**: panel → *Kavling* → **Simpan tanah ini** menyimpan bentuk kavling + jalan (simulasi) dengan nama sendiri (nama sama = ditimpa), terpisah dari proyek. Saat **+ Sandbox baru**, pilih Kavling = **Ikuti tanah** lalu pilih tanah tersimpan atau kavling proyek mana pun (bawaan: kavling proyek yang sedang dibuka) — proyek baru mulai dengan kavling & jalan yang sama tetapi denah kosong, siap untuk mencoba rumah lain di tanah itu. Tombol **Proyek baru di tanah ini** langsung membuka formulir itu. Di daftar tanah tersimpan: **Pakai** (ganti kavling & jalan sandbox ini, bisa Undo), **Proyek baru**, atau hapus. Tersimpan di browser ini.
 
@@ -95,7 +100,7 @@ Contoh Room 2 (285 U/S × 270 B/T) hanya dengan angka: Ukur keliling → x = 160
 
 **3D**: tombol 2D / 3D / Berdampingan (di HP jadi tab). Kamera Orbit, Atas, dan **Jalan** (WASD/panah, Shift cepat, Q/E putar, seret untuk melihat; joystick di HP). Potong tembok: Penuh / ½ / Rendah. Centang *Dak* untuk menampilkan pelat dak. Ruangan dengan atap **Kanopi bening** selalu tampil dengan lembar tembus cahaya + gording. Klik objek 3D untuk memilihnya di panel. **Geser bukaan di 3D**: ketuk bukaan untuk memilih, lalu seret. Pintu bergeser sepanjang tembok; jendela, ventilasi, roster, dan glass block juga bisa naik-turun. Seret melewati ujung tembok ke tembok lain untuk memindahkannya. Bukaan terpilih punya 4 titik biru: kiri/kanan untuk mengubah lebar (tepi seberang diam), atas/bawah untuk mengubah ambang atas/bawah. Posisi yang bertumpuk atau melewati ujung ditolak (bukaan berhenti di posisi valid terakhir). Satu seretan = satu Undo.
 
-**Data** (menu ☰): Ekspor JSON (unduh), Salin JSON (untuk HP yang susah mengunduh), Impor file / Tempel JSON (ke proyek yang sedang dibuka), **Muat denah lama (perkiraan)** (hanya di Tanjungsari), Kosongkan denah proyek ini, Proyek & sandbox. Undo/redo: Ctrl+Z / Ctrl+Y atau tombol ↶ ↷.
+**Data** (menu ☰): Ekspor JSON (unduh), Salin JSON (untuk HP yang susah mengunduh), Impor file / Tempel JSON (ke proyek yang sedang dibuka), **Muat rumah contoh**, Kosongkan denah proyek ini, Proyek & sandbox. Undo/redo: Ctrl+Z / Ctrl+Y atau tombol ↶ ↷.
 
 **Ekspor PDF (gambar kerja untuk tukang)** (menu ☰ → *Ekspor PDF…*): atur dulu isinya, pratinjau langsung per lembar, lalu *Unduh PDF*. Pilihan:
 
@@ -169,8 +174,7 @@ Tes skrip tanpa Blender: `python tools/test_blender_import.py` (memakai `bpy` ti
 
 - [docs/schema.md](docs/schema.md) — skema JSON, satuan, field turunan, migrasi.
 - [docs/rencana.md](docs/rencana.md) — struktur folder, model data, urutan pengerjaan.
-- [docs/contoh_denah.json](docs/contoh_denah.json) — denah lama (perkiraan) dalam format ekspor.
-- [docs/contoh_room2.json](docs/contoh_room2.json) — Room 2 hasil ukur keliling + 1 pintu + 3 jendela + kasur & lemari.
+- [tools/fixtures/](tools/fixtures/) — denah uji kecil (1 kamar, rumah 4 ruangan) dalam format ekspor, dipakai tes impor Blender.
 
 ## Belum dikerjakan
 

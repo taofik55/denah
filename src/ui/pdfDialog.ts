@@ -6,6 +6,7 @@ import { pdfDocument } from '../export/pdf';
 import { modal } from './projectsDialog';
 import { esc, toast } from './dialogs';
 import { icon } from './icons';
+import { tr } from '../i18n/i18n';
 
 const KEY = 'denah3d.pdfOptions';
 
@@ -285,7 +286,7 @@ export function openPdfDialog(plan: Plan, ctx: { capture3d: () => string | null 
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `${safeName(o.title)} - gambar kerja.pdf`;
+      a.download = tr(`${safeName(o.title)} - gambar kerja.pdf`);
       document.body.appendChild(a);
       a.click();
       a.remove();

@@ -8,7 +8,7 @@ function memKV(): KV & { m: Map<string, string> } {
 }
 
 describe('proyek', () => {
-  it('Tanjungsari selalu ada dan memakai kunci simpanan lama', () => {
+  it('proyek utama selalu ada dan memakai kunci simpanan lama', () => {
     const kv = memKV();
     const pr = new Projects(kv);
     expect(pr.list().map((p) => p.id)).toEqual([TANJUNGSARI_ID]);
@@ -29,7 +29,10 @@ describe('proyek', () => {
     const pr = new Projects(kv);
     const a = pr.create('Rumah Bandung', sandboxPlan({ name: 'Rumah Bandung', lot: { width: 800, depth: 1500 } }));
     const b = pr.create('Coba-coba', sandboxPlan({ name: 'Coba-coba', lot: null }));
-    expect(pr.list().map((p) => p.name)).toEqual(['Rumah Tanjungsari', 'Rumah Bandung', 'Coba-coba']);
+    expect(pr.list().map((p) => p.name)).toEqual(['Rumah saya', 'Rumah Bandung', 'Coba-coba']);
+    // Proyek utama bisa diganti nama (tersimpan di daftar proyek).
+    pr.rename(TANJUNGSARI_ID, 'Rumah Bogor');
+    expect(new Projects(kv).get(TANJUNGSARI_ID)!.name).toBe('Rumah Bogor');
     expect(pr.loadPlan(a.id)!.lot.polygon).toEqual([
       [0, 0],
       [800, 0],

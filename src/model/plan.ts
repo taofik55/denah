@@ -1,5 +1,6 @@
 import type { FenceSpec, FenceStyle, FloorMaterial, Lot, OpeningType, Plan, RoofType, RoomType } from './types';
 import { type LandSource, applyLand } from './lands';
+import { tr } from '../i18n/i18n';
 
 export const SCHEMA_VERSION = 4;
 
@@ -78,11 +79,11 @@ export const OPENING_TYPES: Record<OpeningType, OpeningDefaults> = {
 
 export const OPENING_TYPE_LIST = Object.keys(OPENING_TYPES) as OpeningType[];
 
-/** Garis depan kavling miring: x = y / 7.5 (berlaku sama dalam meter maupun cm). */
+/** Garis depan kavling miring (data uji jalan): x = y / 7.5 (berlaku sama dalam meter maupun cm). */
 export const lotFrontX = (y: number) => y / 7.5;
 
-export function defaultLot(): Lot {
-  // Lebar 768 cm (y 0..768), dalam ±1290 cm. Tembok timur belum diukur: sementara lurus.
+/** Kavling miring untuk tes: lebar 768 cm (y 0..768), dalam ±1290 cm, garis depan miring. */
+export function sampleLot(): Lot {
   return {
     polygon: [
       [0, 0],
@@ -93,17 +94,22 @@ export function defaultLot(): Lot {
   };
 }
 
-/** Denah kosong rumah Tanjungsari (kavling miring bawaan). */
+/** Kavling bawaan proyek baru: persegi panjang 10 × 15 m. */
+export function defaultLot(): Lot {
+  return rectLot(1000, 1500);
+}
+
+/** Denah kosong (kavling bawaan 10 × 15 m). */
 export function emptyPlan(): Plan {
   const now = new Date().toISOString();
   return {
     schemaVersion: SCHEMA_VERSION,
     unit: 'cm',
-    meta: { name: 'Rumah Tanjungsari', created: now, updated: now, notes: '' },
+    meta: { name: 'Rumah saya', created: now, updated: now, notes: '' },
     settings: { defaultCeilingHeight: 320, slabThickness: 12, defaultWallThickness: 10 },
     lot: defaultLot(),
     road: null,
-    storeys: [{ id: 'lt1', name: 'Lantai 1', elevation: 0 }],
+    storeys: [{ id: 'lt1', name: tr('Lantai 1'), elevation: 0 }],
     activeStorey: 'lt1',
     nodes: [],
     walls: [],

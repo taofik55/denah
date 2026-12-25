@@ -4,75 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#2f6fde" />
-    <meta name="description" content="Denah 2D/3D: catat ukuran asli rumah, susun perabot, lihat 3D, ekspor ke Blender. Rumah Tanjungsari + mode sandbox." />
-    <title>Denah 3D</title>
+    <meta
+      name="description"
+      content="Denah 3D: rancang denah rumah dengan ukuran asli, lihat 3D, cetak gambar kerja PDF untuk tukang, ekspor ke Blender. Gratis, langsung di browser. / Design house plans to real dimensions, view them in 3D, print working drawings, export to Blender."
+    />
+    <title>Denah 3D — rancang rumah 2D & 3D di browser</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f6fde'/%3E%3Cpath d='M7 25V12l9-6 9 6v13h-7v-7h-4v7z' fill='white'/%3E%3C/svg%3E"
     />
   </head>
   <body>
-    <div id="app">
-      <header class="toolbar">
-        <button type="button" class="project-btn" data-action="projects" data-icon="folder" title="Ganti atau buat proyek"><span id="projectName">Rumah Tanjungsari</span> ▾</button>
-        <div class="seg storey-tabs" id="storeyTabs" role="tablist" aria-label="Lantai"></div>
-        <span class="spacer"></span>
-        <span class="progress" id="progress" title="Ruangan yang sudah diukur"></span>
-        <span class="mcp-chip" id="mcpChip" hidden title="Sambungan ke Claude (MCP)"></span>
-        <div class="seg" role="group" aria-label="Riwayat">
-          <button type="button" class="icon-btn" data-action="undo" data-icon="undo" title="Urungkan (Ctrl+Z)" aria-label="Urungkan"></button>
-          <button type="button" class="icon-btn" data-action="redo" data-icon="redo" title="Ulangi (Ctrl+Y)" aria-label="Ulangi"></button>
-        </div>
-        <div class="seg views" role="group" aria-label="Tampilan">
-          <button type="button" data-view="2d" data-icon="plan2d" title="Denah 2D"><span class="lbl">2D</span></button>
-          <button type="button" data-view="3d" data-icon="cube" title="Tampilan 3D"><span class="lbl">3D</span></button>
-          <button type="button" data-view="both" data-icon="split" class="wide-only" title="2D dan 3D berdampingan"><span class="lbl">Berdampingan</span></button>
-        </div>
-        <button type="button" class="icon-btn" data-action="help" data-icon="help" title="Petunjuk (?)" aria-label="Petunjuk"></button>
-        <div class="menu-wrap">
-          <button type="button" data-action="menu" data-icon="menu" aria-haspopup="true" title="Menu: simpan, buka, contoh"><span class="lbl">Menu</span></button>
-          <div class="menu" id="menu" hidden>
-            <div class="menu-h">Berkas</div>
-            <button type="button" data-action="export-pdf" data-icon="print">Ekspor PDF (gambar kerja untuk tukang)…</button>
-            <button type="button" data-action="export-file" data-icon="download">Simpan ke file (JSON)</button>
-            <button type="button" data-action="import-file" data-icon="upload">Buka file JSON…</button>
-            <button type="button" data-action="export-copy" data-icon="copy">Salin JSON ke clipboard</button>
-            <button type="button" data-action="import-paste" data-icon="paste">Tempel JSON…</button>
-            <div class="menu-h">Denah</div>
-            <button type="button" data-action="quick-room" data-icon="room">Ruangan dari ukuran…</button>
-            <button type="button" data-action="load-sample" data-icon="home">Muat denah lama (perkiraan)</button>
-            <button type="button" data-action="fit" data-icon="fit">Paskan tampilan denah</button>
-            <button type="button" data-action="new-plan" data-icon="eraser">Kosongkan denah proyek ini</button>
-            <button type="button" data-action="projects" data-icon="folder">Proyek & sandbox…</button>
-            <div class="menu-h">Lainnya</div>
-            <button type="button" data-action="mcp" data-icon="claude" id="mcpToggle">Sambungkan ke Claude (MCP)</button>
-            <button type="button" data-action="help" data-icon="book">Petunjuk & pintasan</button>
-          </div>
-        </div>
-        <input type="file" id="fileInput" accept=".json,application/json" hidden />
-      </header>
-      <div class="workspace">
-        <nav class="toolrail" aria-label="Alat">
-          <button type="button" data-tool="select" data-icon="pointer" title="Pilih & geser (V)"><span class="lbl">Pilih</span></button>
-          <button type="button" class="rail-room" data-action="quick-room" data-icon="room" title="Buat ruangan dari ukuran (N)"><span class="lbl">Ruangan</span></button>
-          <button type="button" data-tool="wall" data-icon="wall" title="Gambar tembok titik ke titik (T)"><span class="lbl">Tembok</span></button>
-          <button type="button" data-tool="opening" data-icon="door" title="Pasang pintu, jendela, ventilasi (B)"><span class="lbl">Pintu & jendela</span></button>
-          <button type="button" data-tool="furniture" data-icon="sofa" title="Pasang perabot, tangga, kendaraan, taman (P)"><span class="lbl">Perabot</span></button>
-          <button type="button" data-tool="walk" data-icon="ruler" title="Ukur ruangan dengan jalan keliling (U)"><span class="lbl">Ukur keliling</span></button>
-        </nav>
-        <div class="work">
-          <div class="toolopts" id="toolopts"></div>
-          <main id="main" data-view="both">
-            <section class="view" id="view2d"></section>
-            <section class="view" id="view3d"></section>
-            <aside id="side">
-              <button type="button" id="panelToggle" class="narrow-only">Panel ▾</button>
-              <div id="panel"></div>
-            </aside>
-          </main>
-        </div>
-      </div>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="home"></div>
+    <script type="module" src="/src/landing/landing.ts"></script>
   </body>
 </html>

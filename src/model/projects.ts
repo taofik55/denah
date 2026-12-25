@@ -1,4 +1,4 @@
-// Daftar proyek di localStorage. "Rumah Tanjungsari" = proyek bawaan tetap; proyek lain = sandbox bebas.
+// Daftar proyek di localStorage. Proyek utama (id 'tanjungsari', nama historis) selalu ada; proyek lain = sandbox bebas.
 import type { Plan } from './types';
 import { migrate } from './serialize';
 import { newId } from './ids';
@@ -27,7 +27,9 @@ const LEGACY_KEY = 'denah3d.tanjungsari.plan';
 
 export const planKey = (id: string) => (id === TANJUNGSARI_ID ? LEGACY_KEY : `denah3d.plan.${id}`);
 
-const TANJUNGSARI: ProjectInfo = { id: TANJUNGSARI_ID, name: 'Rumah Tanjungsari', kind: 'tanjungsari', updated: '' };
+/** Nama bawaan proyek utama (bisa diganti; nama tersimpan di daftar proyek). */
+export const MAIN_PROJECT_NAME = 'Rumah saya';
+const TANJUNGSARI: ProjectInfo = { id: TANJUNGSARI_ID, name: MAIN_PROJECT_NAME, kind: 'tanjungsari', updated: '' };
 
 export class Projects {
   constructor(private kv: KV) {}
@@ -43,7 +45,8 @@ export class Projects {
       (p): p is ProjectInfo => !!p && typeof p.id === 'string' && typeof p.name === 'string' && p.id !== TANJUNGSARI_ID,
     );
     const ts = (Array.isArray(raw) ? raw : []).find((p) => p?.id === TANJUNGSARI_ID);
-    return [{ ...TANJUNGSARI, updated: typeof ts?.updated === 'string' ? ts.updated : '' }, ...items.map((p) => ({ ...p, kind: 'sandbox' as const }))];
+    const name = typeof ts?.name === 'string' && ts.name.trim() ? ts.name : TANJUNGSARI.name;
+    return [{ ...TANJUNGSARI, name, updated: typeof ts?.updated === 'string' ? ts.updated : '' }, ...items.map((p) => ({ ...p, kind: 'sandbox' as const }))];
   }
 
   private write(list: ProjectInfo[]) {
@@ -84,11 +87,10 @@ export class Projects {
   }
 
   rename(id: string, name: string) {
-    if (id === TANJUNGSARI_ID) return;
     this.write(this.list().map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p)));
   }
 
-  /** Hapus proyek sandbox beserta datanya. Proyek Tanjungsari tidak bisa dihapus. */
+  /** Hapus proyek sandbox beserta datanya. Proyek utama tidak bisa dihapus. */
   remove(id: string): boolean {
     if (id === TANJUNGSARI_ID) return false;
     this.write(this.list().filter((p) => p.id !== id));

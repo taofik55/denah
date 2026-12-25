@@ -3,6 +3,7 @@ import type { ProjectInfo } from '../model/projects';
 import { fmtArea, fmtCm, type SandboxOptions } from '../model/plan';
 import { type LandSource, landArea, landSize } from '../model/lands';
 import { esc } from './dialogs';
+import { getLang } from '../i18n/i18n';
 
 export function modal(html: string, wide = false): { wrap: HTMLElement; close: () => void } {
   const wrap = document.createElement('div');
@@ -23,7 +24,7 @@ const fmtDate = (iso: string) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(getLang() === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
 export interface ProjectsDialogActions {
@@ -48,12 +49,12 @@ export function openProjectsDialog(a: ProjectsDialogActions) {
         <div class="proj-row${p.id === cur ? ' current' : ''}">
           <div class="proj-info">
             <b>${esc(p.name)}</b>
-            <span class="badge ${p.kind}">${p.kind === 'tanjungsari' ? 'Tanjungsari' : 'Sandbox'}</span>
+            <span class="badge ${p.kind}">${p.kind === 'tanjungsari' ? 'Utama' : 'Sandbox'}</span>
             <span class="muted">${p.id === cur ? 'sedang dibuka' : fmtDate(p.updated)}</span>
           </div>
           <div class="row">
             ${p.id !== cur ? `<button type="button" class="primary" data-pa="open" data-id="${p.id}">Buka</button>` : ''}
-            ${p.kind === 'sandbox' ? `<button type="button" data-pa="rename" data-id="${p.id}">Ganti nama</button>` : ''}
+            <button type="button" data-pa="rename" data-id="${p.id}">Ganti nama</button>
             ${p.kind === 'sandbox' ? `<button type="button" class="danger" data-pa="remove" data-id="${p.id}">Hapus</button>` : ''}
           </div>
         </div>`,
@@ -61,7 +62,7 @@ export function openProjectsDialog(a: ProjectsDialogActions) {
       .join('');
     box.innerHTML = `
       <h3>Proyek</h3>
-      <p class="hint"><b>Rumah Tanjungsari</b> = denah tetap dengan kavling miring Tanjungsari. <b>Sandbox</b> = denah bebas untuk rumah lain atau coba-coba: ukuran kavling bebas atau tanpa kavling. Semua tersimpan di browser ini.</p>
+      <p class="hint"><b>Utama</b> = proyek yang selalu ada (tidak bisa dihapus). <b>Sandbox</b> = proyek tambahan untuk rumah lain atau coba-coba. Semua tersimpan di browser ini.</p>
       <div class="proj-list">${rows}</div>
       <div class="row">
         <button type="button" class="primary" data-pa="new">+ Sandbox baru</button>

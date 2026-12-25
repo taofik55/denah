@@ -32,6 +32,7 @@ import { activeIndex, storeyPlan } from '../model/storeys';
 import { type StairVoid, stairVoid, stairVoids } from '../geometry/stairs';
 import { measure2d, measureShape } from '../geometry/measure';
 import { type GroupDelta, type GroupStart, applyGroupMove, clampGroupMove, groupStart } from '../geometry/group';
+import { L, tr } from '../i18n/i18n';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'walk' | 'furniture' | 'paste';
 
@@ -142,8 +143,8 @@ export class Editor2D {
           <circle r="27" class="c-bg"/>
           <path d="M0,-22 L6,0 L0,-4 L-6,0 Z" class="c-n"/>
           <path d="M0,22 L6,0 L0,4 L-6,0 Z" class="c-s"/>
-          <text y="-12" class="c-t">U</text><text y="20" class="c-t">S</text>
-          <text x="-17" y="4" class="c-t">B</text><text x="17" y="4" class="c-t">T</text>
+          <text y="-12" class="c-t">${L('U', 'N')}</text><text y="20" class="c-t">S</text>
+          <text x="-17" y="4" class="c-t">${L('B', 'W')}</text><text x="17" y="4" class="c-t">${L('T', 'E')}</text>
         </svg>
       </div>
       <button type="button" class="fit2d" title="Paskan tampilan" aria-label="Paskan tampilan">⤢</button>
@@ -1141,7 +1142,8 @@ export class Editor2D {
       const c = this.toScreen(centroid(inner));
       const area = polygonArea(inner);
       const maxChars = Math.max(3, Math.floor((bb.w - 8) / 6.8));
-      const name = r.name.length > maxChars ? `${r.name.slice(0, maxChars - 1)}…` : r.name;
+      const full = tr(r.name); // terjemahkan dulu: potongan berakhiran … tidak bisa diterjemahkan lagi
+      const name = full.length > maxChars ? `${full.slice(0, maxChars - 1)}…` : full;
       out.push(
         `<g class="rlabel" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">` +
           `<text class="rname" y="-4">${esc(name)}</text>` +
@@ -1164,7 +1166,7 @@ export class Editor2D {
       const c = this.toScreen(f);
       out.push(
         `<g class="flabel" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">` +
-          (isSel ? `<text y="-2">${esc(f.name)}</text><text class="fdim" y="11">${fmtCm(f.width)}×${fmtCm(f.depth)}</text>` : `<text y="4">${esc(f.name.length > 14 ? f.name.slice(0, 13) + '…' : f.name)}</text>`) +
+          (isSel ? `<text y="-2">${esc(f.name)}</text><text class="fdim" y="11">${fmtCm(f.width)}×${fmtCm(f.depth)}</text>` : `<text y="4">${esc(tr(f.name).length > 14 ? tr(f.name).slice(0, 13) + '…' : tr(f.name))}</text>`) +
           `</g>`,
       );
     }

@@ -10,7 +10,7 @@ File ekspor (**Data → Ekspor JSON**) memakai **meter**. Data simpanan otomatis
 | y | selatan → utara | |
 | z | ke atas | 0 = lantai dalam lantai 1 |
 
-Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Rumah Tanjungsari: garis depan kavling miring `x = y / 7.5`. Proyek sandbox: kavling bebas atau kosong.
+Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Kavling bebas (poligon), persegi panjang, atau kosong.
 
 ## Struktur tingkat atas
 
@@ -19,7 +19,7 @@ Sama dengan Blender (z ke atas), jadi koordinat bisa dipakai langsung. Proyek Ru
   "schemaVersion": 4,
   "unit": "m",                 // "m" (ekspor) atau "cm" (simpanan)
   "coordinateSystem": "…",     // teks penjelasan, diabaikan saat impor
-  "meta": { "name": "Rumah Tanjungsari", "created": "ISO-8601", "updated": "ISO-8601", "notes": "" },
+  "meta": { "name": "Rumah saya", "created": "ISO-8601", "updated": "ISO-8601", "notes": "" },
   "settings": { "defaultCeilingHeight": 3.2, "slabThickness": 0.12, "defaultWallThickness": 0.1 },
   "lot": { "polygon": [[0, 0], [12.9, 0], [12.9, 7.68], [1.024, 7.68]] },
   "nodes": [],

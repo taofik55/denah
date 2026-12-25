@@ -1,5 +1,6 @@
 // Gambar vektor sederhana per halaman (satuan mm, titik asal kiri atas, y ke bawah).
 // Satu gambar dipakai dua keluaran: SVG (pratinjau di dialog) dan PDF (file unduhan, lihat pdf.ts).
+import { tr } from '../i18n/i18n';
 
 export interface P2 {
   x: number;
@@ -83,7 +84,7 @@ export class Page {
       k: 'text',
       x,
       y,
-      text,
+      text: tr(text),
       o: { size: o.size, anchor: o.anchor ?? 'start', baseline: o.baseline ?? 'base', bold: !!o.bold, color: o.color ?? '#000000', angle: o.angle ?? 0 },
     });
   }

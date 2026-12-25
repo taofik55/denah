@@ -14,6 +14,7 @@ import { roadGeom } from '../geometry/road';
 import { buildingOutline, outlineArea } from '../geometry/outline';
 import { furnitureSymbol } from '../ui/furniture2d';
 import { type ImageData, type P2, Page, type Style, textWidth } from './draw';
+import { L, getLang, tr } from '../i18n/i18n';
 
 // ---------------------------------------------------------------- pilihan
 
@@ -97,7 +98,7 @@ export function defaultBlueprintOptions(plan: Plan): BlueprintOptions {
     title: plan.meta.name || 'Rumah',
     owner: '',
     author: '',
-    date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+    date: new Date().toLocaleDateString(getLang() === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
     notes: '',
   };
 }
@@ -360,7 +361,7 @@ function titleBlock(sh: Sheet, o: BlueprintOptions, sheetTitle: string, scaleTxt
   });
   // 1: catatan
   cap(1, 'CATATAN');
-  const auto = `Satuan ukuran: ${unitWord(o.unit)}, kecuali disebut lain. Ukuran dalam ruangan = jarak bersih antar muka tembok; rantai ukuran luar = jarak as tembok & total muka luar. Cek ulang di lapangan sebelum pelaksanaan.`;
+  const auto = tr(`Satuan ukuran: ${unitWord(o.unit)}, kecuali disebut lain. Ukuran dalam ruangan = jarak bersih antar muka tembok; rantai ukuran luar = jarak as tembok & total muka luar. Cek ulang di lapangan sebelum pelaksanaan.`);
   const nl = wrap(o.notes ? `${o.notes}\n${auto}` : auto, cw(1), 1.75);
   nl.slice(0, 7).forEach((ln, i) => p.text(xs[1] + 2, y + 7 + i * 2.55, i === 6 && nl.length > 7 ? ln + ' …' : ln, { size: 1.75 }));
   // 2: judul gambar
@@ -917,7 +918,7 @@ function northArrow(p: Page, x: number, y: number) {
     ],
     { fill: '#000000' },
   );
-  p.text(x, y - r - 2.6, 'U', { size: 2.8, anchor: 'middle', bold: true });
+  p.text(x, y - r - 2.6, L('U', 'N'), { size: 2.8, anchor: 'middle', bold: true });
 }
 
 function scaleBar(p: Page, x: number, y: number, k: number, maxW: number) {
@@ -1086,7 +1087,7 @@ export function buildBlueprint(plan: Plan, o: BlueprintOptions, image?: ImageDat
     const st = plan.storeys[si];
     const sp = storeyPlan(plan, si);
     const floorArea = sp.rooms.reduce((s, r) => s + polygonArea(roomInnerPolygon(sp, r)), 0);
-    const title = `DENAH ${(st?.name ?? `Lantai ${si + 1}`).toUpperCase()}`;
+    const title = tr(`Denah ${st?.name ?? `Lantai ${si + 1}`}`).toUpperCase();
     sh.page.text(sh.x0, sh.y0 + 4.5, title, { size: 4.2, bold: true });
     const lotA = plan.lot.polygon.length >= 3 ? polygonArea(plan.lot.polygon.map(([x, y]) => ({ x, y }))) : 0;
     sh.page.text(

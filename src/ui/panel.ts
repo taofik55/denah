@@ -386,7 +386,8 @@ export class Panel {
           <span>${r.measured ? '✓ ' : ''}${esc(r.name)}</span><span class="muted">${fmtArea(a)} m²</span></button>`;
       })
       .join('');
-    const sandbox = this.ctx.kind() === 'sandbox';
+    // Semua proyek bebas mengatur kavling (dulu proyek utama terkunci ke kavling bawaan).
+    const sandbox = true;
     const lp = plan.lot.polygon;
     const lot = lp
       .map(

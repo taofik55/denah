@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyPlan, rectLot } from '../src/model/plan';
+import { emptyPlan, rectLot, sampleLot } from '../src/model/plan';
 import { alongOptions, defaultRoad, gradePct, roadGeom } from '../src/geometry/road';
 import { exportPlan, importJSON, exportJSON } from '../src/model/serialize';
 
@@ -30,8 +30,9 @@ describe('jalan menurun', () => {
     expect(alongOptions('utara')).toEqual(['timur', 'barat']);
   });
 
-  it('kavling Tanjungsari: sisi barat yang miring dipakai, jalan sejajar garis depan', () => {
+  it('kavling miring rumah contoh: sisi barat yang miring dipakai, jalan sejajar garis depan', () => {
     const plan = emptyPlan();
+    plan.lot = sampleLot();
     plan.road = defaultRoad();
     const g = roadGeom(plan)!;
     // garis depan x = y / 7,5 → arah sepanjang jalan condong sedikit ke timur

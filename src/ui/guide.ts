@@ -258,7 +258,7 @@ export class EmptyState {
           ${ctx.upper && this.actions.copyBelow ? item('below', 'layers', 'Salin tembok lantai bawah', 'Mulai dari denah lantai bawah, lalu ubah seperlunya.') : ''}
           ${item('measure', 'ruler', 'Ukur keliling', 'Punya meteran? Masukkan panjang tiap sisi sambil berjalan keliling.')}
           ${item('wall', 'wall', 'Gambar tembok', 'Ketuk titik ke titik di denah, bebas bentuk.')}
-          ${ctx.hasSample && this.actions.sample ? item('sample', 'home', 'Muat denah contoh', 'Denah lama (perkiraan) untuk dicoba-coba.') : ''}
+          ${ctx.hasSample && this.actions.sample ? item('sample', 'home', 'Muat rumah contoh', 'Rumah satu lantai siap pakai untuk dicoba-coba.') : ''}
         </div>
         <div class="empty-foot">
           <button type="button" data-es="help">${icon('book', 18)} Petunjuk</button>

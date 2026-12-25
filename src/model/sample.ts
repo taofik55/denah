@@ -1,104 +1,247 @@
-// "Denah lama (perkiraan)": data awal dari dokumen, untuk diganti hasil ukur.
-// Ukuran tabel = sisi dalam ruangan (meter). Tembok 10 cm → garis as = sisi dalam ± 5 cm.
-import type { Plan, Room, RoomType } from './types';
-import { defaultRoof, emptyPlan, lotFrontX } from './plan';
+// "Rumah contoh": rumah fiktif dua lantai siap pakai untuk dicoba-coba (menu → Muat rumah contoh, halaman awal).
+// Kavling 14 × 10 m menghadap jalan di barat. Semua koordinat = garis as tembok (cm).
+//
+//   Lantai 1 (x →, y ↑)                       Lantai 2
+//   y=1000 ┌ Teras ┬ Kamar 1 ┬ KM/WC ┐       ┌ Balkon ┬ Kamar 2 ┬ KM/WC ┐
+//    650   ├ Tamu  ┼ Keluarga┼ Dapur ┤       ├ Kamar  ┼ Santai  ┼ Kamar 3┤
+//    300   └ Carport─────────┴ Cuci  ┘       └ utama  ┴─────────┴───────┘
+//     0    x=300    600       900    1200
+import type { FloorMaterial, FurnitureType, OpeningType, Plan, Room, RoofType, RoomType, WallKind } from './types';
+import { FLOOR_MATERIALS, defaultRoof, emptyPlan, rectLot } from './plan';
+import { addStorey, switchStorey } from './storeys';
 import type { V } from '../geometry/vec';
-import { addWall, createNode, findNodeNear, weld } from '../geometry/walls';
+import { addWallBetween, wallEnds } from '../geometry/walls';
 import { roomCenterPolygon, syncRooms } from '../geometry/rooms';
 import { pointInPolygon } from '../geometry/polygon';
 import { placeOpeningAt } from '../geometry/openings';
+import { makeFurniture } from '../geometry/furniture';
+import { defaultRoad } from '../geometry/road';
+import type { Furniture } from './types';
+import { tr } from '../i18n/i18n';
 
-const L = (y: number): V => ({ x: lotFrontX(y), y });
+const EXT = 15; // tembok luar
+const INT = 10; // tembok dalam
+const CEIL = 300;
 
-interface Seg {
-  a: V;
-  b: V;
-  kind?: 'wall' | 'separator';
-  height?: number;
-  notes?: string;
-}
-
-// Garis as tembok (cm).
-const SEGMENTS: Seg[] = [
-  // Tembok luar
-  { a: L(5), b: { x: 1284, y: 5 } }, // selatan (batas kavling)
-  { a: L(763), b: { x: 1284, y: 763 } }, // utara (batas kavling)
-  { a: { x: 1284, y: 5 }, b: { x: 1284, y: 763 } }, // timur (kemiringan belum diukur)
-  { a: L(5), b: L(309), height: 100, notes: 'Benteng batu kali + roster putih di atasnya (tinggi perkiraan).' },
-  { a: L(309), b: L(763), kind: 'separator', notes: 'Muka carport terbuka.' },
-  // Dalam
-  { a: L(309), b: { x: 155, y: 309 }, kind: 'separator', notes: 'Batas teras–carport (terbuka).' },
-  { a: { x: 155, y: 309 }, b: { x: 457, y: 309 } },
-  { a: { x: 155, y: 5 }, b: { x: 155, y: 309 } },
-  { a: { x: 457, y: 5 }, b: { x: 457, y: 388 } },
-  { a: { x: 457, y: 388 }, b: { x: 457, y: 763 }, kind: 'separator', notes: 'Batas carport–patio (terbuka).' },
-  { a: { x: 457, y: 388 }, b: { x: 1284, y: 388 } },
-  { a: { x: 974, y: 5 }, b: { x: 974, y: 388 } },
-  { a: { x: 555, y: 388 }, b: { x: 555, y: 763 } },
-  { a: { x: 812, y: 388 }, b: { x: 812, y: 763 } },
-  { a: { x: 1122, y: 388 }, b: { x: 1122, y: 763 } },
-  { a: { x: 812, y: 661 }, b: { x: 1122, y: 661 } },
-  { a: { x: 1122, y: 575 }, b: { x: 1284, y: 575 } },
-];
-
+type Seg = [V, V, number | WallKind];
 interface RoomSeed {
   at: V;
   name: string;
   type: RoomType;
-  notes?: string;
+  roof?: RoofType;
+  floor?: FloorMaterial;
+  wallColor?: string;
+}
+type OpSeed = [V, OpeningType, { width?: number; height?: number }?];
+type FurnSeed = [FurnitureType, V, Partial<Furniture>?, Record<string, number>?];
+
+const P = (x: number, y: number): V => ({ x, y });
+
+// ---------------------------------------------------------------- lantai 1
+
+const G_WALLS: Seg[] = [
+  // tembok luar
+  [P(600, 1000), P(1200, 1000), EXT],
+  [P(1200, 0), P(1200, 1000), EXT],
+  [P(900, 0), P(1200, 0), EXT],
+  [P(900, 0), P(900, 300), EXT],
+  [P(300, 300), P(900, 300), EXT],
+  [P(300, 300), P(300, 650), EXT],
+  [P(300, 650), P(600, 650), EXT],
+  [P(600, 650), P(600, 1000), EXT],
+  // batas terbuka teras & carport
+  [P(300, 650), P(300, 1000), 'separator'],
+  [P(300, 1000), P(600, 1000), 'separator'],
+  [P(300, 0), P(300, 300), 'separator'],
+  [P(300, 0), P(900, 0), 'separator'],
+  // tembok dalam
+  [P(600, 300), P(600, 650), INT],
+  [P(900, 300), P(900, 1000), INT],
+  [P(600, 650), P(1200, 650), INT],
+  [P(900, 300), P(1200, 300), INT],
+];
+
+const G_ROOMS: RoomSeed[] = [
+  { at: P(600, 150), name: 'Carport', type: 'luar', roof: 'kanopi', floor: 'paving' },
+  { at: P(1050, 150), name: 'Area cuci & jemur', type: 'dapur_servis', roof: 'kanopi', floor: 'keramik' },
+  { at: P(450, 475), name: 'Ruang tamu', type: 'ruang_bersama', floor: 'granit' },
+  { at: P(750, 475), name: 'Ruang keluarga', type: 'ruang_bersama', floor: 'granit' },
+  { at: P(1050, 475), name: 'Dapur & makan', type: 'dapur_servis', floor: 'keramik' },
+  { at: P(450, 825), name: 'Teras', type: 'luar', roof: 'dak', floor: 'batu_alam' },
+  { at: P(750, 825), name: 'Kamar tidur 1', type: 'kamar', floor: 'vinyl', wallColor: '#dfe8ef' },
+  { at: P(1050, 825), name: 'KM/WC', type: 'km_wc', floor: 'keramik' },
+];
+
+const G_OPENINGS: OpSeed[] = [
+  [P(540, 650), 'pintu', { width: 90 }], // pintu utama dari teras
+  [P(540, 650), 'ventilasi', { width: 90 }],
+  [P(300, 475), 'jendela', { width: 150 }],
+  [P(450, 300), 'jendela', { width: 100 }],
+  [P(600, 475), 'bukaan', { width: 140 }],
+  [P(680, 300), 'pintu'], // pintu samping ke carport
+  [P(900, 400), 'bukaan', { width: 120 }],
+  [P(650, 650), 'pintu'],
+  [P(600, 850), 'jendela', { width: 120 }],
+  [P(1050, 300), 'pintu'],
+  [P(1200, 475), 'jendela', { width: 120 }],
+  [P(1100, 650), 'pintu', { width: 70 }],
+  [P(1200, 830), 'jendela', { width: 60, height: 60 }],
+  [P(1050, 0), 'roster', { width: 120 }],
+];
+
+const G_FURNITURE: FurnSeed[] = [
+  // carport & halaman
+  ['mobil', P(570, 150), { rotation: 90, color: '#3a5a8c' }],
+  ['motor', P(845, 150)],
+  ['pohon', P(140, 820)],
+  ['tanaman', P(260, 330), { width: 50, depth: 50 }],
+  ['tanaman', P(330, 980)],
+  // teras
+  ['kursi', P(390, 760), { rotation: 180 }],
+  ['kursi', P(480, 760), { rotation: 180 }],
+  ['meja', P(435, 830), { name: 'Meja teras', width: 60, depth: 60, height: 45 }],
+  // ruang tamu
+  ['sofa', P(420, 350), { rotation: 180 }],
+  ['meja', P(420, 470), { name: 'Meja kopi', width: 90, depth: 50, height: 45 }],
+  ['meja_tv', P(390, 622.5)],
+  // ruang keluarga: tangga spiral di sudut timur laut
+  ['tangga', P(810, 560), { width: 170, depth: 170, height: CEIL + 12 }, { bentuk: 3 }],
+  ['tanaman', P(630, 335)],
+  // dapur & makan
+  ['meja_dapur', P(1162.5, 475), { rotation: 270 }],
+  ['kulkas', P(1160, 612.5)],
+  ['meja_makan', P(1020, 470), { width: 140, depth: 150 }],
+  // area cuci
+  ['mesin_cuci', P(1162.5, 60), { rotation: 270 }],
+  ['jemuran', P(1010, 160)],
+  // kamar tidur 1
+  ['kasur', P(780, 892.5)],
+  ['lemari', P(862.5, 720), { rotation: 270 }],
+  // KM/WC
+  ['closet_duduk', P(960, 958.5)],
+  ['wastafel', P(926, 800), { rotation: 90 }],
+  ['shower', P(1147.5, 947.5)],
+];
+
+// ---------------------------------------------------------------- lantai 2
+
+const U_WALLS: Seg[] = [
+  [P(300, 300), P(1200, 300), EXT],
+  [P(1200, 300), P(1200, 1000), EXT],
+  [P(600, 1000), P(1200, 1000), EXT],
+  [P(300, 300), P(300, 650), EXT],
+  [P(300, 650), P(600, 650), EXT],
+  [P(600, 650), P(600, 1000), EXT],
+  // pagar balkon
+  [P(300, 650), P(300, 1000), 'fence'],
+  [P(300, 1000), P(600, 1000), 'fence'],
+  // tembok dalam
+  [P(600, 300), P(600, 650), INT],
+  [P(900, 300), P(900, 1000), INT],
+  [P(600, 650), P(1200, 650), INT],
+];
+
+const U_ROOMS: RoomSeed[] = [
+  { at: P(450, 475), name: 'Kamar utama', type: 'kamar', floor: 'kayu', wallColor: '#ece3d3' },
+  { at: P(450, 825), name: 'Balkon', type: 'luar', roof: 'terbuka', floor: 'kayu' },
+  { at: P(750, 475), name: 'Ruang santai', type: 'ruang_bersama', floor: 'vinyl' },
+  { at: P(750, 825), name: 'Kamar tidur 2', type: 'kamar', floor: 'vinyl', wallColor: '#e6efe2' },
+  { at: P(1050, 475), name: 'Kamar tidur 3', type: 'kamar', floor: 'vinyl', wallColor: '#efe4e4' },
+  { at: P(1050, 825), name: 'KM/WC atas', type: 'km_wc', floor: 'keramik' },
+];
+
+const U_OPENINGS: OpSeed[] = [
+  [P(300, 475), 'jendela', { width: 150 }],
+  [P(600, 600), 'pintu'],
+  [P(450, 650), 'pintu_geser'], // ke balkon
+  [P(750, 300), 'jendela', { width: 150 }],
+  [P(650, 650), 'pintu'],
+  [P(750, 1000), 'jendela', { width: 120 }],
+  [P(900, 380), 'pintu'],
+  [P(1200, 475), 'jendela', { width: 120 }],
+  [P(1050, 300), 'jendela', { width: 100 }],
+  [P(1100, 650), 'pintu', { width: 70 }],
+  [P(1050, 1000), 'jendela', { width: 60, height: 60 }],
+];
+
+const U_FURNITURE: FurnSeed[] = [
+  // kamar utama
+  ['kasur', P(450, 407.5), { rotation: 180 }],
+  ['lemari', P(565, 500), { rotation: 270 }],
+  // ruang santai (lubang tangga di sudut timur laut)
+  ['sofa', P(690, 350), { rotation: 180, width: 160 }],
+  // kamar tidur 2
+  ['kasur', P(792.5, 850), { rotation: 270, width: 120 }],
+  ['lemari', P(635, 850), { rotation: 90 }],
+  // kamar tidur 3
+  ['kasur', P(985, 545), { width: 120 }],
+  ['meja', P(1130, 332.5), { name: 'Meja belajar', rotation: 180, width: 100, depth: 50, height: 75 }],
+  // KM/WC atas
+  ['closet_duduk', P(1150, 958.5)],
+  ['wastafel', P(926, 800), { rotation: 90 }],
+  ['shower', P(960, 947.5)],
+  // balkon
+  ['tanaman', P(330, 970)],
+  ['kursi', P(400, 900), { rotation: 270 }],
+];
+
+// ---------------------------------------------------------------- pembangun
+
+function findWallAt(plan: Plan, p: V): string | undefined {
+  return plan.walls.find((w) => {
+    if (w.kind === 'separator') return false;
+    const [a, b] = wallEnds(plan, w);
+    const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2;
+    const d = Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / Math.sqrt(len2);
+    return d < 1 && t > 0 && t < 1;
+  })?.id;
 }
 
-const ROOMS: RoomSeed[] = [
-  { at: { x: 80, y: 150 }, name: 'Teras depan', type: 'luar', notes: 'Ada roster putih di atas benteng batu kali, tanpa pintu pagar.' },
-  {
-    at: { x: 306, y: 157 },
-    name: 'Room 2 (kamar depan)',
-    type: 'kamar',
-    notes:
-      'Sudah diukur meteran: 285 (U/S) × 270 (B/T) — belum dimasukkan, posisi di sini masih perkiraan. Ada penopang permanen di tembok selatan, tebal ±10 cm di atas dan ±12 cm di bawah.',
-  },
-  { at: { x: 250, y: 530 }, name: 'Carport', type: 'luar' },
-  { at: { x: 505, y: 575 }, name: 'Patio (samping carport)', type: 'luar' },
-  {
-    at: { x: 715, y: 196 },
-    name: 'Ruang tengah',
-    type: 'ruang_bersama',
-    notes: 'Tangga lurus di sepanjang tembok selatan, 18 anak tangga, injakan ±28 cm.',
-  },
-  { at: { x: 1129, y: 196 }, name: 'Room 7 (kamar utama)', type: 'kamar', notes: 'Glass block di tembok belakang.' },
-  { at: { x: 683, y: 575 }, name: 'Room 4', type: 'kamar' },
-  { at: { x: 967, y: 524 }, name: 'Dapur', type: 'dapur_servis' },
-  { at: { x: 967, y: 712 }, name: 'Room 9 (sumur cahaya, jemuran)', type: 'sumur_cahaya', notes: 'Terbuka ke atas, kanopi bening.' },
-  { at: { x: 1203, y: 481 }, name: 'KM/WC selatan', type: 'km_wc' },
-  { at: { x: 1203, y: 669 }, name: 'KM/WC utara', type: 'km_wc', notes: 'Toren di atasnya.' },
-];
+function buildFloor(plan: Plan, walls: Seg[], rooms: RoomSeed[], openings: OpSeed[], furniture: FurnSeed[]) {
+  for (const [a, b, t] of walls) {
+    if (typeof t === 'number') addWallBetween(plan, a, b, { kind: 'wall', thickness: t });
+    else addWallBetween(plan, a, b, { kind: t, thickness: INT, ...(t === 'fence' ? { height: 110, fence: { style: 'besi', plinth: 0 } } : {}) });
+  }
+  syncRooms(plan);
+  for (const seed of rooms) {
+    const room = plan.rooms.find((r) => pointInPolygon(seed.at, roomCenterPolygon(plan, r)));
+    if (!room) continue;
+    const mat = seed.floor && FLOOR_MATERIALS.find((m) => m.value === seed.floor);
+    const patch: Partial<Room> = {
+      name: tr(seed.name),
+      type: seed.type,
+      roof: seed.roof ?? defaultRoof(seed.type),
+      ceilingHeight: CEIL,
+      floorLevel: seed.type === 'luar' && plan.activeStorey === plan.storeys[0].id ? -5 : 0,
+      ...(mat ? { floor: { material: mat.value, color: mat.color, tile: mat.tile } } : {}),
+      ...(seed.wallColor ? { wallColor: seed.wallColor } : {}),
+    };
+    Object.assign(room, patch);
+  }
+  for (const [p, type, size] of openings) {
+    const wallId = findWallAt(plan, p);
+    if (wallId) placeOpeningAt(plan, wallId, p, type, size ?? {});
+  }
+  for (const [type, p, patch, params] of furniture) {
+    const f = makeFurniture(type, p, patch ?? {});
+    if (params) Object.assign(f.params, params);
+    plan.furniture.push(f);
+  }
+}
 
 export function buildSamplePlan(): Plan {
   const plan = emptyPlan();
-  plan.meta.notes =
-    'Denah lama (perkiraan) dari catatan awal. Tinggi lantai ke bawah dak ±320 cm, dak ±12 cm. Keramik lantai 40×40 cm (berguna untuk cek ukuran).';
-  for (const s of SEGMENTS) {
-    const na = findNodeNear(plan, s.a, 1) ?? createNode(plan, s.a);
-    const nb = findNodeNear(plan, s.b, 1) ?? createNode(plan, s.b);
-    addWall(plan, na.id, nb.id, { kind: s.kind ?? 'wall', thickness: 10, height: s.height ?? null, notes: s.notes ?? '' });
-  }
-  weld(plan, 1);
-  syncRooms(plan);
-  for (const seed of ROOMS) {
-    const room = plan.rooms.find((r) => pointInPolygon(seed.at, roomCenterPolygon(plan, r)));
-    if (!room) continue;
-    const patch: Partial<Room> = { name: seed.name, type: seed.type, roof: defaultRoof(seed.type), notes: seed.notes ?? '', ceilingHeight: 320, floorLevel: 0 };
-    Object.assign(room, patch);
-  }
-  // Glass block di tembok belakang (timur) Room 7.
-  const back = plan.walls.find((w) => {
-    const a = plan.nodes.find((n) => n.id === w.nodeA)!;
-    const b = plan.nodes.find((n) => n.id === w.nodeB)!;
-    return a.x === 1284 && b.x === 1284 && Math.min(a.y, b.y) < 200 && Math.max(a.y, b.y) > 200;
-  });
-  if (back) {
-    const r = placeOpeningAt(plan, back.id, { x: 1280, y: 196 }, 'glass_block');
-    if (r.op) r.op.notes = 'Glass block (ukuran perkiraan).';
-  }
+  plan.meta.name = tr('Rumah contoh');
+  plan.meta.notes = tr('Rumah contoh fiktif dua lantai di kavling 14 × 10 m. Silakan diubah, dihapus, atau dipakai untuk mencoba fitur.');
+  plan.settings = { defaultCeilingHeight: CEIL, slabThickness: 12, defaultWallThickness: INT, exteriorColor: '#ebe5da' };
+  plan.lot = rectLot(1400, 1000);
+  plan.road = { ...defaultRoad(), width: 500, slope: 2 };
+  buildFloor(plan, G_WALLS, G_ROOMS, G_OPENINGS, G_FURNITURE);
+  const ground = plan.activeStorey;
+  const upper = addStorey(plan);
+  switchStorey(plan, upper);
+  buildFloor(plan, U_WALLS, U_ROOMS, U_OPENINGS, U_FURNITURE);
+  switchStorey(plan, ground);
   return plan;
 }
